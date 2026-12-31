@@ -77,3 +77,100 @@ test('Old housing records and new income without salary work together',()=>{
   assert.equal(summary(data,'2026-10').left,0);
   assert.equal(summary(data,'2026-11').left,-10000);
 });
+
+const {setPayment,paymentDate,adjacent} = require('./budget');
+test('Independent installments across a year boundary and short months',()=>{
+  for(const day of [28,29,30,31]) {
+    const emi={...bill,date:'2026-10-'+day,paid:[]};
+    const data={...empty(),items:[emi]};
+    const dec='2026-12-'+day, jan='2027-01-'+day;
+    assert.equal(adjacent(emi,'2027-01',-1),dec);
+    assert.equal(adjacent(emi,'2026-12',1),jan);
+    assert.equal(due(emi,'2027-02'),'2027-02-28');
+    assert.equal(due(emi,'2028-02'),'2028-02-'+Math.min(day,29));
+    assert.equal(due(emi,'2028-03'),'2028-03-'+day);
+    setPayment(emi,'2026-12',dec);
+    setPayment(emi,'2026-12',dec);
+    assert.equal(next(emi,'2026-12-01'),jan);
+    assert.equal(paymentDate(emi,'2027-01'),null);
+    assert.equal(summary(data,'2026-12').reserved,0);
+    assert.equal(summary(data,'2026-12').paid,emi.amount);
+    assert.equal(summary(data,'2027-01').reserved,emi.amount);
+    assert.equal(summary(data,'2027-01').paid,0);
+    assert.equal(summary(data,'2027-01').total,emi.amount);
+    assert.ok(valid(JSON.parse(JSON.stringify(data))));
+  }
+});
+
+test('Early, late, corrected and reversed payments are counted once',()=>{
+  const emi={...bill,date:'2026-12-30',end:'2027-01-30',paid:[]};
+  const data={...empty(),items:[emi]};
+  function totals(expected) {
+    const result=['2026-12','2027-01','2027-02'].map(m=>summary(data,m));
+    assert.deepEqual(result.map(s=>s.total),expected);
+    for(const s of result) {
+      assert.equal(s.paid+s.reserved,s.total);
+      assert.equal(s.fixed+s.spent,s.total);
+      assert.equal(s.groups.reduce((a,g)=>a+g.amount,0),s.total);
+    }
+    assert.ok(valid(data));
+  }
+  setPayment(emi,'2026-12','2026-12-30');
+  setPayment(emi,'2027-01','2026-12-31');
+  totals([20000,0,0]);
+  assert.equal(summary(data,'2026-12').charges[0].dueDate,'2027-01-30');
+  setPayment(emi,'2027-01','2027-02-01');
+  totals([10000,0,10000]);
+  setPayment(emi,'2026-12','2027-01-01');
+  totals([0,10000,10000]);
+  setPayment(emi,'2026-12',null);
+  setPayment(emi,'2027-01',null);
+  totals([10000,10000,0]);
+  assert.throws(()=>setPayment(emi,'2027-02','2027-02-10'));
+  assert.throws(()=>setPayment(emi,'2027-01','2027-02-30'));
+  assert.ok(!valid({...data,items:[{...emi,paidOn:{'2026-12':'2026-12-30'}}]}));
+});
+
+test('One-time backdated purchases, legacy paid flags, and non-monthly bills',()=>{
+  const data=empty();
+  const emi={...bill,date:'2026-11-30',paid:['2026-12']};
+  const one={...bill,id:'once',date:'2026-12-30',every:0};
+  const quarter={...bill,id:'quarter',date:'2026-10-30',every:3,paid:[]};
+  data.items=[emi,one,quarter];
+  assert.equal(paymentDate(emi,'2026-12'),'2026-12-30');
+  assert.equal(adjacent(quarter,'2027-01',-1),'2026-10-30');
+  assert.equal(adjacent(quarter,'2026-10',-1),null);
+  setPayment(quarter,'2027-01','2026-12-28');
+  assert.equal(summary(data,'2026-12').paid,30000);
+  assert.equal(summary(data,'2027-01').total,10000);
+  assert.equal(summary(data,'2027-01').scheduledTotal,20000);
+  assert.equal(summary(data,'2027-01').spent,0);
+  assert.equal(summary(data,'2027-01').paid,0);
+});
+
+test('A fixed EMI term counts consecutive months including the first and then stops',()=>{
+  const {termEnd,installmentNumber}=require('./budget');
+  for (const months of [1,3,6,8,12,25,360]) {
+    const date='2026-12-30';
+    const emi={...bill,date,termMonths:months,end:termEnd(date,months)};
+    const data={...empty(),items:[emi]};
+    assert.ok(valid(data));
+    for(let i=0;i<months;i++) {
+      const m=shift(date,i);
+      assert.equal(installmentNumber(emi,m),i+1);
+      assert.equal(summary(data,m).fixed,emi.amount);
+    }
+    assert.equal(due(emi,shift(date,months-1)),emi.end);
+    assert.equal(next(emi,shift(date,months)+'-01'),null);
+    assert.equal(summary(data,shift(date,months)).total,0);
+    assert.ok(!valid({...data,items:[{...emi,every:3}]}));
+    assert.ok(!valid({...data,items:[{...emi,end:''}]}));
+  }
+  assert.equal(termEnd('2027-01-05',3),'2027-03-05');
+  assert.equal(termEnd('2026-12-30',3),'2027-02-28');
+  assert.equal(termEnd('2027-12-31',3),'2028-02-29');
+  assert.equal(termEnd('2027-01-05',6),'2027-06-05');
+  assert.equal(termEnd('2027-01-05',0),null);
+  assert.equal(termEnd('2027-01-05',2.5),null);
+  assert.equal(termEnd('2199-12-31',2),null);
+});

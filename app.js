@@ -1,5 +1,5 @@
 'use strict';
-const {categories,iso,local,shift,dayIn,empty,due,next,summary,sample,valid,monthOK} = Budget;
+const {categories,iso,local,shift,dayIn,empty,due,next,adjacent,paymentDate,setPayment,summary,sample,valid,monthOK} = Budget;
 const $ = selector => document.querySelector(selector);
 const dialog = $('#dialog');
 const key = 'spendwise:monthly-expenses:v1';
@@ -25,7 +25,14 @@ const icon = (name, size=18) => `<svg aria-hidden="true" width="${size}" height=
 const money = n => masked ? '₹•••••' : (n<0?'−':'')+'₹'+(Math.abs(n)/100).toLocaleString('en-IN',{minimumFractionDigits:n%100?2:0,maximumFractionDigits:2});
 const fmt = (date, options={day:'numeric',month:'short'}) => local(date).toLocaleDateString('en-GB',options);
 const longMonth = m => fmt(m,{month:'long',year:'numeric'});
+const fullDate = date => fmt(date,{day:'numeric',month:'long',year:'numeric'});
+const shortDate = date => fmt(date,{day:'numeric',month:'short',year:'numeric'});
 const rhythm = n => ({1:'Monthly',3:'Every 3 months',6:'Every 6 months',12:'Yearly'}[n] || `Every ${n} months`);
+function scheduleLabel(item,date) {
+  if(!item.termMonths) return rhythm(item.every);
+  const step=date && Budget.installmentNumber(item,date.slice(0,7));
+  return step?`Monthly · ${step} of ${item.termMonths}`:`Monthly · ${item.termMonths} payments`;
+}
 const action = (a,label,cls='',more='') => `<button type="button" class="${cls}" data-action="${a}" ${more}>${label}</button>`;
 const square = (a,i,label) => action(a,icon(i,19),'square',`aria-label="${label}" title="${label}"`);
 const link = (href,label='View all') => `<a href="#${href}" class="link">${label} ${icon('arrow-right',16)}</a>`;
@@ -109,6 +116,7 @@ function breakdown(s) {
         `<div><i style="background:${categories[name][1]}"></i>${escapeHTML(name)}<b>${money(amount)}</b></div>`).join('') ||
         '<p>Add a bill or expense to see your totals by category.</p>'}</div>
     </div>
+    <div class="split"><span>Paid <b>${money(s.paid)}</b></span><span>Reserved <b>${money(s.reserved)}</b></span></div>
   </section>`;
 }
 
@@ -120,12 +128,11 @@ function badge(item) {
   return `<span class="badge" style="--tint:${color}">${icon(symbol,20)}</span>`;
 }
 
-function expenseRow(item) {
-  const date = due(item,month);
-  const info = item.every ? ' · '+(item.paid.includes(month)?'Paid':rhythm(item.every)) : '';
+function expenseRow({item,dueDate,date,paid}) {
+  const info = item.every ? ' · '+(paid?'Paid':'Reserved')+(date!==dueDate?' · Due '+shortDate(dueDate):'') : '';
   return action(item.every?'bill':'edit',`${badge(item)}
     <span class="label">${escapeHTML(item.name)}<small>${escapeHTML(item.category)}${info}</small></span>
-    <span class="when">${fmt(date)}</span><b>${masked?'':'−'}${money(item.amount)}</b>`,'row expense',`data-id="${item.id}" data-date="${date}"`);
+    <span class="when">${fmt(date)}</span><b>${masked?'':'−'}${money(item.amount)}</b>`,'row expense',`data-id="${item.id}" data-date="${dueDate}"`);
 }
 
 function incomePage(s) {
@@ -145,9 +152,11 @@ function incomePage(s) {
 
 function billRow(item, date, compact=false) {
   const paid = date && item.paid.includes(date.slice(0,7));
-  const label = !date?'Complete':paid?'Paid':date<today?'Overdue':date===today?'Due today':'Pending';
+  const label = !date?'Ended':paid?'Paid':date<today?'Overdue':date===today?'Due today':'Pending';
   const when = date ? `<span class="tile"><small>${fmt(date,{month:'short'})}</small>${date.slice(-2)}</span>` : badge(item);
-  const details = `${rhythm(item.every)}${date && date.slice(0,4)!==month.slice(0,4)?' · '+date.slice(0,4):''}`;
+  const paidOn = date && item.paidOn?.[date.slice(0,7)];
+  const details = scheduleLabel(item,date)+(date && date.slice(0,4)!==month.slice(0,4)?' · '+date.slice(0,4):'')
+    +(paidOn?' · Paid '+shortDate(paidOn):'');
   const status = `<span class="status ${paid?'paid':date && date<today?'late':''}">${label}</span>`;
   return action('bill',`${when}<span class="label">${escapeHTML(item.name)}<small>${details}</small></span>
     ${compact?'':status}<b>${money(item.amount)}</b>${icon('chevron-right',16)}`,
@@ -161,29 +170,25 @@ function emptyState(bills) {
 }
 
 function overview(s) {
-  const from = month===current?today:month+'-01';
+  const from = month+'-01';
   const upcoming = data.items.filter(x=>x.kind!=='income').map(x=>[x,next(x,from)]).filter(([,d])=>d)
     .sort((a,b)=>a[1].localeCompare(b[1])).slice(0,5);
   const overdue = s.bills.filter(x=>due(x,month)<today && !x.paid.includes(month));
   return `<div class="grid">
     ${balance(s)}${breakdown(s)}
     <section class="list"><div class="sectionHead"><h2>Monthly expenses</h2>${link('expenses')}</div>
-      ${monthlyExpenses(s).slice(0,5).map(expenseRow).join('') || emptyState(false)}</section>
-    <section class="list"><div class="sectionHead"><h2>Upcoming bills</h2>${link('schedules')}</div>
+      ${s.charges.slice(0,5).map(expenseRow).join('') || emptyState(false)}</section>
+    <section class="list"><div class="sectionHead"><h2>Unpaid bills</h2>${link('schedules')}</div>
       ${overdue.length && month===current?link('recurring',overdue.length+' overdue this month'):''}
       ${upcoming.map(([x,d])=>billRow(x,d,true)).join('') || emptyState(true)}</section>
   </div>`;
 }
 
-function monthlyExpenses(s) {
-  return [...s.daily,...s.bills].sort((a,b)=>due(b,month).localeCompare(due(a,month)));
-}
-
 function listRows(s) {
-  if (page==='expenses') return monthlyExpenses(s).filter(x => (!filter || filter===x.category)
+  if (page==='expenses') return s.charges.filter(({item:x}) => (!filter || filter===x.category)
     && (x.name+' '+x.category).toLowerCase().includes(query.trim().toLowerCase())).map(expenseRow).join('') || emptyState(false);
   if (!allBills) return s.bills.map(x=>billRow(x,due(x,month))).join('') || emptyState(true);
-  return data.items.filter(x=>x.every && x.kind!=='income').map(x=>[x,next(x,today)])
+  return data.items.filter(x=>x.every && x.kind!=='income').map(x=>[x,next(x,month+'-01')])
     .sort((a,b)=>(a[1]||'z').localeCompare(b[1]||'z')).map(([x,d])=>billRow(x,d)).join('') || emptyState(true);
 }
 
@@ -193,9 +198,9 @@ function list(s) {
     ${action('all','All schedules',allBills?'selected':'')}</div>` :
     `<div class="filters"><label class="search">${icon('search')}<input id="search" placeholder="Search expenses" aria-label="Search expenses" value="${escapeHTML(query)}"></label>
     <select id="filter" aria-label="Filter categories">${options({'':'All categories',...categoryNames},filter)}</select></div>`;
-  return `<section class="list full"><div class="sectionHead"><h2>${bills && allBills?'Next unpaid dates':(bills?'Bills due':'Total expenses')+' · '+money(bills?s.fixed:s.total)}</h2>
+  return `<section class="list full"><div class="sectionHead"><h2>${bills && allBills?'Next installments':(bills?'Bills due':'Total expenses')+' · '+money(bills?s.scheduledTotal:s.total)}</h2>
     ${tools}</div>
-    ${bills?'<p>Each bill is reserved in full in its due month. Select a bill to mark it paid or change its schedule.</p>':''}
+    ${bills?'<p>Choose a bill to record a payment. Unpaid bills reserve money in their due month. Paid bills count in the month you paid them.</p>':''}
     <div id="rows">${listRows(s)}</div></section>`;
 }
 
@@ -211,7 +216,7 @@ function render() {
   document.title = 'Spendwise · '+title;
   $('#main').innerHTML = `${blocked?'<p class="warning">Browser storage is unavailable or unreadable. Saving is disabled to protect your data.</p>':''}
     <div class="toolbar"><h1>${title}</h1>
-      ${recurring&&allBills?'':monthPicker()}
+      ${monthPicker()}
       ${page==='overview'?addIncome:''}
       ${page==='income'?addIncome:action(recurring?'newBill':'new',icon('plus',20)+(recurring?'Add bill':'Add expense'),'primary')}</div>
     ${page==='overview'?overview(s):page==='income'?incomePage(s):list(s)}
@@ -233,7 +238,7 @@ function modal(title,body,submit) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop=0;
   const field = dialog.querySelector('input:not([type=file])');
-  if (field) field.focus();
+  if (field && field.name!=='paidOn') field.focus();
 }
 const submitBtn = text => `<button type="submit" class="primary">${text}</button>`;
 const monthField = (value,label='Month')=> `<label>${label}<input name="month" type="month" required min="1900-01" max="2199-12" value="${value}"></label>`;
@@ -263,9 +268,12 @@ function salaryForm() {
   });
 }
 
-function entryForm(item=null, recurring=false, income=item?.kind==='income') {
+function entryForm(item=null, recurring=false, income=item?.kind==='income', installment='') {
   const every = item?.every ?? (recurring?1:0);
   const cycle = [0,1,3,6,12].includes(every)?every:'custom';
+  const presets=[3,6,9,12,18,24,36,48,60];
+  const term=item?.termMonths;
+  const duration=term ? (presets.includes(term)?term:'custom') : 'open';
   const label = income?'other income':every?'bill':'expense';
   modal(item?(demo?'Use sample '+label:'Edit '+label):'Add '+label,`
     ${!item && !income?action('rent',icon('house',16)+' House rent','rentPreset'):''}
@@ -274,68 +282,186 @@ function entryForm(item=null, recurring=false, income=item?.kind==='income') {
       ${amountField(item?.amount)}
       ${income?'':`<label>Category<select name="category" required>${options(categoryNames,item?.category||(every?'EMIs & loans':'Food & dining'))}</select></label>`}
     </div>
-    <label>Repeat<select name="cycle">${options({0:'Does not repeat',1:'Monthly',3:'Every 3 months',6:'Every 6 months',12:'Yearly',custom:'Custom interval'},cycle)}</select></label>
+    ${income?'':`<div id="termFields">
+      <label><span id="termTitle">EMI duration</span><select name="duration">
+        <option value="open">Ongoing or set end date</option>
+        ${presets.map(n=>`<option value="${n}" ${n===duration?'selected':''}>${n} months</option>`).join('')}
+        <option value="custom" ${duration==='custom'?'selected':''}>Custom months</option>
+      </select></label>
+      <label id="customTerm">Number of months<input name="months" type="number" inputmode="numeric" min="1" step="1" required placeholder="e.g. 8" value="${duration==='custom'?term:''}"></label>
+    </div>`}
+    <label id="frequency">${income?'Repeat':'Payment frequency'}<select name="cycle">${options({0:'Does not repeat',1:'Monthly',3:'Once per quarter',6:'Twice a year',12:'Yearly',custom:'Custom interval'},cycle)}</select></label>
     <label id="custom">Repeat every (months)<input name="interval" type="number" min="1" max="120" required value="${every||2}"></label>
     <div id="dates">
       <label><span id="dateLabel">Date</span><input name="date" required type="date" min="1900-01-01" max="2199-12-31" value="${item?.date || (month===current?today:month+'-01')}"></label>
       <label id="end">End date (optional)<input name="end" type="date" max="2199-12-31" value="${item?.end||''}"></label>
     </div>
-    <p id="explain">${income?'This amount counts toward your budget in each scheduled month.':'Enter the full bill amount. It will be reserved on the schedule above.'}${item?.every?' Editing affects the entire series, including past months. To preserve history, set an end date and add a new entry.':''}</p>
+    <div id="schedulePreview" class="hint" aria-live="polite" hidden></div>
+    ${!income && (!item?.every || demo)?`<label id="already" class="checkLine">
+      <input type="checkbox" name="alreadyPaid">First installment already paid</label>
+      <label id="firstPaid">Payment date<input name="firstPaidOn" type="date" required min="1900-01-01" max="2199-12-31"></label>`:''}
+    <p id="explain">${income?'This amount counts toward your budget in each scheduled month.':'Enter the amount per payment. Shorter months use their last day if needed.'}${item?.every?' Editing affects the entire series. To keep past installments, set an end date and add a new entry.':''}</p>
     ${warning()}
     <div class="formActions">${item && !demo?action('remove',icon('trash-2',17)+' Delete','danger',`data-id="${item.id}"`):''}
     ${submitBtn(item && !demo?'Save changes':'Save '+label)}</div>`, v=>{
       const updated = editable();
-      const n = v.cycle==='custom'?Number(v.interval):Number(v.cycle);
+      const months = v.duration==='custom'?Number(v.months):Number(v.duration)||0;
+      const n = months?1:v.cycle==='custom'?Number(v.interval):Number(v.cycle);
       const record = {id:item && !demo?item.id:crypto.getRandomValues(new Uint32Array(4)).join('-'), name:v.title.trim(), amount:Math.round(+v.amount*100),
         date:v.date,every:n,end:n?v.end:'',paid:[]};
       if(income) record.kind='income';
       else record.category=v.category;
+      if(months) {
+        record.termMonths=months;
+        record.end=Budget.termEnd(v.date,months);
+        if(!record.end) return alert('Choose a duration that ends by December 2199.');
+      }
       if (item && !demo) {
         record.paid = n?item.paid.filter(m=>due(record,m)):[];
+        const lost=item.paid.length-record.paid.length;
+        if(lost && !confirm(`This change removes ${lost} recorded payment(s) outside the new schedule. Continue?`)) return;
+        if(item.paidOn) record.paidOn=Object.fromEntries(Object.entries(item.paidOn).filter(([m])=>record.paid.includes(m)));
         updated.items[updated.items.findIndex(x=>x.id===item.id)] = record;
       } else updated.items.push(record);
-      const target = n && due(record,month) ? month : record.date.slice(0,7);
-      const dest = income?'income':n && page==='recurring'?'recurring':'expenses';
-      save(updated,income?'Income saved':n?'Bill saved':'Expense saved',target);
-      if(!dialog.open && page!=='overview' && page!==dest) location.hash=dest;
+      const start=record.date.slice(0,7);
+      if(v.alreadyPaid) setPayment(record,start,v.firstPaidOn);
+      const viewed=installment.slice(0,7) || month;
+      const keepView=item && !demo && item.date===record.date && item.every===n && due(record,viewed);
+      const target = v.alreadyPaid ? v.firstPaidOn.slice(0,7) : keepView ? viewed : start;
+      const dest = income?'income':n && page==='recurring' && (!v.alreadyPaid || start===target)?'recurring':'expenses';
+      save(updated,(income?'Income saved':n?'Bill saved':'Expense saved')+' · '+longMonth(target),target);
+      if(!dialog.open && page!=='overview' && (page!==dest || allBills)) location.hash=dest;
     });
   const fields = dialog.querySelector('form').elements;
   function refresh() {
     const repeat = fields.cycle.value!=='0';
+    const fixed = !income && repeat && fields.duration.value!=='open';
+    if(!income) {
+      fields.duration.disabled=$('#termFields').hidden=!repeat;
+      $('#termTitle').textContent=fields.category.value==='EMIs & loans'?'EMI duration':'Monthly payment duration';
+      fields.months.disabled=$('#customTerm').hidden=!fixed || fields.duration.value!=='custom';
+      if(fixed) fields.cycle.value='1';
+    }
+    $('#frequency').hidden=fixed;
     fields.interval.disabled = $('#custom').hidden = fields.cycle.value!=='custom';
     $('#dateLabel').textContent = repeat?(income?'First payment date':'First due date'):'Date';
-    $('#dates').className = repeat?'pair':'';
+    $('#dates').className = repeat && !fixed?'pair':'';
     if(!item || demo) dialog.querySelector('[type="submit"]').textContent=income?'Save income':repeat?'Save bill':'Save expense';
-    fields.end.disabled = $('#end').hidden = !repeat;
-    $('#explain').hidden = !repeat && !item?.every;
+    fields.end.disabled = $('#end').hidden = !repeat || fixed;
+    $('#explain').hidden = (!repeat || fixed) && !item?.every;
     fields.end.min = fields.date.value;
+    const preview=$('#schedulePreview');
+    preview.hidden=true;
+    if(fixed) {
+      const count=Number(fields.duration.value==='custom'?fields.months.value:fields.duration.value);
+      const last=Budget.termEnd(fields.date.value,count);
+      const amount=Math.round(Number(fields.amount.value)*100);
+      preview.hidden=false;
+      preview.innerHTML=last?`<b>${count} monthly payment${count===1?'':'s'}${amount>0?' of '+money(amount):''}</b>
+        <br>Last payment on ${fullDate(last)}${amount>0?' · Total '+money(amount*count):''}`:
+        'Enter the first due date and number of months. Payments are monthly.';
+    } else if(!income && repeat && fields.cycle.value!=='1') {
+      const spacing=Number(fields.cycle.value==='custom'?fields.interval.value:fields.cycle.value);
+      if(spacing>1 && Number.isInteger(spacing)) {
+        preview.hidden=false;
+        preview.textContent=`One payment every ${spacing} months. For monthly installments, choose a duration above.`;
+      }
+    }
+    if(fields.alreadyPaid) {
+      fields.alreadyPaid.disabled=$('#already').hidden=!repeat;
+      fields.firstPaidOn.disabled=$('#firstPaid').hidden=!repeat || !fields.alreadyPaid.checked;
+      if(!fields.firstPaidOn.value || fields.firstPaidOn.value===fields.date.dataset.last) fields.firstPaidOn.value=fields.date.value;
+      fields.date.dataset.last=fields.date.value;
+    }
   }
   fields.cycle.onchange=fields.date.onchange=refresh;
-  if(!item && !income) {
-    function presetRent() {
-      fields.category.value='House rent';
-      if(!fields.title.value.trim()) fields.title.value='House rent';
-      fields.cycle.value='1';
+  fields.date.oninput=fields.amount.oninput=fields.interval.oninput=refresh;
+  if(!income) {
+    fields.duration.onchange=fields.months.oninput=refresh;
+    fields.category.onchange=()=>{
+      if(!item && fields.category.value==='House rent') return presetRent();
+      if(fields.category.value==='EMIs & loans' && fields.cycle.value==='0') fields.cycle.value='1';
       refresh();
-      fields.amount.focus();
-    }
-    dialog.querySelector('.rentPreset').onclick=presetRent;
-    fields.category.onchange=()=>{if(fields.category.value==='House rent') presetRent();};
+    };
   }
+  if(fields.alreadyPaid) fields.alreadyPaid.onchange=refresh;
+  function presetRent() {
+    fields.category.value='House rent';
+    if(!fields.title.value.trim()) fields.title.value='House rent';
+    fields.cycle.value='1';
+    fields.duration.value='open';
+    refresh();
+    fields.amount.focus();
+  }
+  if(!item && !income) dialog.querySelector('.rentPreset').onclick=presetRent;
   refresh();
 }
 
 function showBill(item,date) {
   const m = date?.slice(0,7);
   const paid = item.paid.includes(m);
-  const fullDate = date => fmt(date,{day:'numeric',month:'long',year:'numeric'});
+  const recorded = item.paidOn?.[m];
+  const attrs = d => `data-date="${d || ''}" data-id="${item.id}"`;
+  function nearby(direction) {
+    const day = adjacent(item,m,direction);
+    if (!day) return '<span></span>';
+    const prev=direction<0;
+    const text=prev?icon('chevron-left',15)+shortDate(day):shortDate(day)+icon('chevron-right',15);
+    return action('bill',text,'link',attrs(day)+` aria-label="${prev?'Previous':'Next'} installment, ${fullDate(day)}"`);
+  }
+  function record(key,paidOn) {
+    const updated=structuredClone(data);
+    setPayment(updated.items.find(x=>x.id===item.id),key,paidOn);
+    const target=paidOn?.slice(0,7) || key;
+    if (demo) {
+      data=updated;
+      month=target;
+      dialog.close();
+      render();
+      notify('Sample payment updated');
+      return;
+    }
+    save(updated,paidOn?'Paid on '+shortDate(paidOn):'Marked unpaid · '+longMonth(key),target);
+    if (!dialog.open && key!==target && page==='recurring') location.hash='expenses';
+    else if (!dialog.open && allBills) location.hash='recurring';
+  }
   modal('Bill details',`<div class="billDetail">${badge(item)}<span class="label">${escapeHTML(item.name)}
-    <small>${escapeHTML(item.category)} · ${rhythm(item.every)}</small></span><b>${money(item.amount)}</b></div>
-    <p>${date?(paid?'Paid for ':'Due on ')+fullDate(date):'No future unpaid bills'}</p>
-    <p>Starts ${fullDate(item.date)}${item.end?' · Ends '+fullDate(item.end):''}</p>
+    <small>${escapeHTML(item.category)} · ${scheduleLabel(item,date)}</small></span><b>${money(item.amount)}</b></div>
+    ${date?`<div class="installment">
+      <div>Due on ${fullDate(date)}<span class="status ${paid?'paid':''}">${paid?'Paid':'Unpaid'}</span></div>
+      <div>${nearby(-1)}${nearby(1)}</div>
+    </div>
+    ${paid && !recorded?'<p>Only the paid status was saved. The due date is used until you enter the actual date.</p>':''}
+    <label>Payment date<input required name="paidOn" type="date" min="1900-01-01" max="2199-12-31" value="${recorded || date}"></label>
+    <div id="paymentHint"></div>
     ${demo?'<p class="hint">This is a sample bill. Payment changes are temporary.</p>':''}
-    ${date?action('pay',paid?'Mark unpaid':icon('check')+' Mark paid','primary',`data-date="${date}" data-id="${item.id}"`):''}
-    ${action('edit',demo?'Use this bill':'Edit schedule','secondary',`data-id="${item.id}"`)}`);
+    <button type="submit" class="primary" data-action="pay">${icon('check')} ${paid?'Save payment date':'Mark paid'}</button>
+    ${paid?action('unpay','Mark unpaid','link'):''}`:'<p>No future unpaid bills. Select a past month in Recurring to see earlier payments.</p>'}
+    <p class="scheduleDates">Starts ${fullDate(item.date)}${item.end?' · Ends '+fullDate(item.end):''}</p>
+    ${action('edit',demo?'Use this bill':'Edit schedule','secondary',attrs(date))}`,v=>{
+      if(date) record(v.applyTo || m,v.paidOn);
+    });
+  if(!date) return;
+  if(paid) dialog.querySelector('[data-action="unpay"]').onclick=()=>record(m,null);
+  const input=dialog.querySelector('[name="paidOn"]');
+  function updateHint() {
+    const key=input.value.slice(0,7);
+    const hint=$('#paymentHint');
+    hint.innerHTML='';
+    if(!monthOK(key)) return;
+    const other=due(item,key);
+    if(key!==m && !paid && other && !item.paid.includes(key)) {
+      hint.innerHTML=`<label>Which installment did you pay?
+        <select name="applyTo" required>${options({'':'Choose installment',[key]:fullDate(other),[m]:fullDate(date)},'')}</select></label>
+        <p>The payment counts in ${longMonth(key)}. The other installment stays unpaid.</p>`;
+    } else if(key!==m) {
+      hint.innerHTML=`<p>The ${longMonth(m)} installment counts in ${longMonth(key)} only.${other?' That month has its own separate installment.':''}</p>`;
+    } else {
+      hint.innerHTML=`<p>Counts once in ${longMonth(m)}. Other installments stay unchanged.</p>`;
+    }
+  }
+  input.oninput=updateHint;
+  updateHint();
 }
 
 function settings() {
@@ -347,8 +473,8 @@ function settings() {
     ${action('import',icon('upload')+' Restore backup','secondary')}
     <input hidden type="file" id="restore" accept=".json,application/json">
     <details><summary>How is the balance calculated?</summary>
-    <p>Left to spend is your salary plus other income for the month, minus recurring bills and one-time expenses. Paid bills stay in the total. Avoid recording them again as expenses. Unused money doesn’t carry forward.</p>
-    <p>The chart combines smaller categories under Other when there are more than six categories. Upcoming bills show the next unpaid date per schedule from today or the start of the selected month.</p></details>`);
+    <p>Left to spend is your salary plus other income for the month, minus one-time expenses, payments made this month and unpaid bills due this month. An early or late payment counts only in its payment month. Avoid recording them again as expenses. Unused money doesn’t carry forward.</p>
+    <p>The chart combines smaller categories under Other when there are more than six categories. Unpaid bills show the next unpaid date per schedule from the start of the selected month.</p></details>`);
   $('#restore').onchange = async e=>{
     const file=e.target.files[0];
     if(!file) return;
@@ -379,11 +505,12 @@ document.addEventListener('click',event=>{
   const item=data.items.find(x=>x.id===id);
   switch(a){
     case 'dashboard': location.hash='overview'; dialog.close(); return;
+    case 'pay': case 'unpay': return;
     case 'close': return dialog.close();
     case 'new': return entryForm();
     case 'newBill': return entryForm(null,true);
     case 'newIncome': return entryForm(null,false,true);
-    case 'edit': return entryForm(item);
+    case 'edit': return entryForm(item,false,item.kind==='income',date);
     case 'bill': return showBill(item,date);
     case 'salary': return salaryForm();
     case 'settings': return settings();
@@ -411,15 +538,6 @@ document.addEventListener('click',event=>{
       const updated=editable();
       delete updated.salaries[date];
       return save(updated,'Salary updated');
-    }
-    case 'pay': {
-      const m=date.slice(0,7);
-      const updated=structuredClone(data);
-      const bill=updated.items.find(x=>x.id===id);
-      const paid=bill.paid.includes(m);
-      bill.paid=paid?bill.paid.filter(x=>x!==m):[...bill.paid,m];
-      if (demo) { data=updated; dialog.close(); notify('Sample payment updated'); break; }
-      return save(updated,paid?'Marked unpaid':'Marked paid');
     }
     case 'import': return $('#restore').click();
     case 'export': {

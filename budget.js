@@ -31,6 +31,15 @@ const Budget = (() => {
   const sum = entries => entries.reduce((total, item) => total + item.amount, 0);
   const empty = () => ({version:1, salaries:{}, items:[]});
 
+  // A three-month EMI has three monthly installments, including the first.
+  function termEnd(first,months) {
+    if (!dateOK(first) || !Number.isInteger(months) || months<1) return null;
+    const last=shift(first,months-1);
+    return monthOK(last) ? dayIn(last,+first.slice(-2)) : null;
+  }
+  function installmentNumber(item,m) {
+    return due(item,m) && item.every ? (index(m)-index(item.date))/item.every+1 : null;
+  }
   // Always use the original day. An EMI due on Jan 31 moves to Feb 28/29, then Mar 31.
   function due(item, m) {
     const span = index(m) - index(item.date);
@@ -50,6 +59,49 @@ const Budget = (() => {
     }
     return null;
   }
+
+  // The key is the installment's due month. A different payment date never
+  // moves the schedule. Older records only have a paid flag for each month.
+  function paymentDate(item,m) {
+    return item.paid.includes(m) ? item.paidOn?.[m] || due(item,m) : null;
+  }
+  function setPayment(item,m,date) {
+    if (!item.every || item.kind==='income' || !monthOK(m) || !due(item,m)
+        || (date!==null && !dateOK(date))) throw Error('Invalid installment or payment date');
+    item.paid=item.paid.filter(key=>key!==m);
+    if (date) {
+      item.paid.push(m);
+      item.paidOn ??= {};
+      item.paidOn[m]=date;
+    } else if (item.paidOn) {
+      delete item.paidOn[m];
+    }
+  }
+  function adjacent(item,m,direction) {
+    const target=shift(m,item.every*direction);
+    return monthOK(target) ? due(item,target) : null;
+  }
+  // Each installment uses exactly one month's budget, even for early or
+  // late payments. Keep its due date so the row opens the right installment.
+  function chargesIn(data,m) {
+    const charges=[];
+    for (const item of data.items) {
+      if (item.kind==='income') continue;
+      const dueDate=due(item,m);
+      if (dueDate) {
+        const paidOn=item.every ? paymentDate(item,m) : dueDate;
+        if (!paidOn || paidOn.startsWith(m)) {
+          charges.push({item,dueDate,date:paidOn || dueDate,paid:!!paidOn});
+        }
+      }
+      for (const [key,date] of Object.entries(item.paidOn || {})) {
+        if (key!==m && date.startsWith(m)) {
+          charges.push({item,dueDate:due(item,key),date,paid:true});
+        }
+      }
+    }
+    return charges.reverse().sort((a,b)=>b.date.localeCompare(a.date));
+  }
   function summary(data, m) {
     const effective = Object.keys(data.salaries).filter(k => k <= m).sort().at(-1);
     const salary = data.salaries[effective] ?? 0;
@@ -59,9 +111,11 @@ const Budget = (() => {
     const otherIncome = sum(sources);
     const income = salary + otherIncome;
     // Entries from the original tracker have no kind and are all expenses.
-    const entries = scheduled.filter(x=>x.kind!=='income');
-    const bills = entries.filter(x => x.every).sort((a,b) => due(a,m).localeCompare(due(b,m)));
-    const daily = entries.filter(x => !x.every).reverse().sort((a,b) => b.date.localeCompare(a.date));
+    const bills = scheduled.filter(x=>x.kind!=='income' && x.every).sort((a,b) => due(a,m).localeCompare(due(b,m)));
+    const charges = chargesIn(data,m);
+    const entries = charges.map(x=>x.item);
+    const daily = entries.filter(x => !x.every);
+    const reserved = sum(bills.filter(x=>!x.paid.includes(m)));
     const total = sum(entries);
     const groups = Object.keys(categories).map(name => ({
       name, amount:sum(entries.filter(x => x.category === name))
@@ -71,7 +125,8 @@ const Budget = (() => {
       groups.splice(0,groups.length,...top,{name:'Other', amount:total-sum(top)});
     }
     return {salary, effective, sources, otherIncome, income, total, left:income-total,
-      daily, bills, groups, fixed:sum(bills), spent:sum(daily)};
+      daily, bills, groups, charges, reserved, paid:total-reserved,
+      scheduledTotal:sum(bills), fixed:total-sum(daily), spent:sum(daily)};
   }
   function sample(today) {
     const m = today.slice(0,7);
@@ -117,9 +172,12 @@ const Budget = (() => {
             : x.kind===undefined && typeof x.category==='string' && Object.hasOwn(categories,x.category))
           && dateOK(x.date) && (!x.end ? x.end==='' : dateOK(x.end) && x.end>=x.date)
           && Number.isInteger(x.every) && x.every>=0 && x.every<=120
-          && Array.isArray(x.paid) && x.paid.every(monthOK);
+          && (x.termMonths===undefined || (x.every===1 && x.kind!=='income' && termEnd(x.date,x.termMonths)===x.end))
+          && Array.isArray(x.paid) && x.paid.every(monthOK)
+          && (x.paidOn===undefined || (x.paidOn && typeof x.paidOn==='object' && !Array.isArray(x.paidOn)
+            && Object.entries(x.paidOn).every(([m,d])=>x.every && x.paid.includes(m) && due(x,m) && dateOK(d))));
       });
   }
-  return {categories,iso,local,shift,dayIn,sum,empty,due,next,summary,sample,valid,monthOK};
+  return {categories,iso,local,shift,dayIn,sum,empty,due,next,adjacent,paymentDate,setPayment,termEnd,installmentNumber,summary,sample,valid,monthOK};
 })();
 if (typeof module !== 'undefined') module.exports = Budget;

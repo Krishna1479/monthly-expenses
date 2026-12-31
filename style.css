@@ -321,3 +321,30 @@ details p,.history{margin-top:12px}
   .stat strong,.stats.long strong{font-size:16px;margin-top:4px}
   .hero{background-size:110% 78%;background-position:66% top}
 }
+.split,.installment>div,.checkLine{display:flex;align-items:center;gap:10px}
+.split,.installment>div{justify-content:space-between}
+.split{border-top:1px solid var(--line);padding-top:12px;margin-top:14px;color:var(--muted);font-size:13px;flex-wrap:wrap}
+.split b{color:var(--ink);margin-left:4px}
+.installment{background:#f4f8f8;padding:14px;border-radius:12px}
+.installment>div:first-child{font-size:15px;font-weight:700}
+.installment>div+div:has(button){border-top:1px solid #dfe8e7;padding-top:10px;margin-top:10px}
+.installment .link{min-height:30px;font-size:13px;gap:2px}
+.checkLine{cursor:pointer}
+.checkLine input{width:18px;height:18px;accent-color:var(--green);margin:0}
+#paymentHint p,.scheduleDates{font-size:13px}
+#paymentHint label+p{margin-top:10px}
+.scheduleDates{text-align:center;padding-top:14px;border-top:1px solid var(--line)}
+@media(max-width:374px){
+  .installment{padding:10px}
+  .installment>div:first-child{font-size:13px}
+  .installment .link{font-size:12px}
+  .split{font-size:11px}
+}
+#termFields{display:grid;gap:10px;grid-template-columns:100%}
+#termFields:has(#customTerm:not([hidden])){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+#schedulePreview{font-size:13px;color:#205b54;line-height:1.6}
+#frequency select,#termFields select{text-overflow:ellipsis}
+form:has(#termFields:not([hidden])){gap:13px}
+@media(max-width:374px){
+  #termFields:has(#customTerm:not([hidden])){grid-template-columns:100%}
+}
