@@ -1,5 +1,7 @@
 # Spendwise
 
+[Open Spendwise](https://krishna1479.github.io/monthly-expenses/)
+
 A personal salary and expense tracker for GitHub Pages. It runs in the browser with no build step or external services. All amounts are in Indian rupees.
 
 ## Start tracking
@@ -21,7 +23,7 @@ Use **Settings → Export backup** regularly, especially before moving from a lo
 
 ## GitHub Pages
 
-Publish the contents of this repository on the main branch. In **Settings → Pages**, select **Deploy from a branch**, choose **main** and **/ (root)**, and save. The site uses relative paths and works under a project URL.
+This repository publishes the root of the `gh-pages` branch. Changes to `main` alone do not update the live site. After testing and committing a release on `main`, run `git push origin main:gh-pages` to publish. Check the Pages deployment in the **Actions** tab.
 
 For local development, run `python3 -m http.server 8080 --bind 127.0.0.1` here and open `http://127.0.0.1:8080/`. Run calculation tests with `node --test budget.test.js`.
 
