@@ -302,3 +302,110 @@ test('Annual comparison accounts for the timing of an early or late payout',()=>
   assert.equal(compareChitti(plan,10).difference,4091);
   assert.equal(compareChitti(plan,-5),null);
 });
+
+const {loanState,loanCash,nextYear,monthlyPayments}=require('./budget');
+function loanExample(){
+  return {id:'testloan',name:'Farm',type:'Agricultural loan',principal:10000000,rate:7,
+    firstDue:'2027-01-30',quote:null,events:[]};
+}
+function loanAction(changes={}) {
+  return {kind:'renew',date:'2027-01-30',interest:700000,principal:0,carry:0,fee:0,
+    nextDue:'2028-01-30',rate:7,quote:null,...changes};
+}
+test('Flexible installments use dates, not the monthly reserve or payment count',()=>{
+  const flex={...group(),flexible:true,target:280000};
+  const data={...empty(),chittis:[flex,group('monthly',50000)]};
+  assert.ok(valid(data));
+  assert.equal(summary(data,'2027-01').reserved,50000);
+  assert.equal(billSchedules(data).length,1);
+  flex.payments.t1={amount:60000,date:'2027-01-15',fee:101};
+  flex.payments.t2={amount:120000,date:'2027-01-15',fee:0};
+  flex.payout={amount:290000,date:'2027-01-30'};
+  assert.equal(chittiStats(flex).remaining,100000);
+  assert.equal(chittiStats(flex).result,null);
+  assert.equal(chittiStats(flex).savings,0);
+  assert.equal(summary(data,'2027-01').paid,180101);
+  assert.equal(summary(data,'2027-01').otherIncome,290000);
+  assert.equal(summary(data,'2027-02').total,50000);
+  assert.equal(monthlyPayments(flex),null);
+  flex.payments.t3={amount:100000,date:'2027-04-01',fee:0};
+  assert.ok(valid(JSON.parse(JSON.stringify(data))));
+  assert.equal(summary(data,'2027-04').paid,100000);
+  assert.equal(chittiStats(flex).savings,19899);
+  assert.equal(chittiStats(flex).result,9899);
+  assert.equal(require('./budget').compareChitti(flex,0).difference,9899);
+});
+test('Changing payment modes preserves existing contributions and removes only future estimates',()=>{
+  const plan=group();
+  const data={...empty(),chittis:[plan]};
+  plan.payments['2027-01']={amount:80000,fee:0,date:'2027-02-02'};
+  assert.equal(summary(data,'2027-02').total,180000);
+  plan.flexible=true;
+  assert.equal(summary(data,'2027-02').total,80000);
+  assert.deepEqual(monthlyPayments(plan),plan.payments);
+  plan.payments.t5={amount:240000,fee:0,date:'2027-03-31'};
+  assert.equal(chittiStats(plan).credit,20000);
+  assert.equal(monthlyPayments(plan)['2027-03'].amount,240000);
+  plan.target=-1;
+  assert.ok(!valid(data));
+});
+test('Annual interest, lender override, early renewal, principal reduction and fees',()=>{
+  const loan=loanExample();
+  const data={...empty(),loans:[loan]};
+  assert.equal(loanState(loan).interestDue,700000);
+  assert.equal(summary(data,'2027-01').reserved,700000);
+  loan.quote=600000;
+  assert.equal(summary(data,'2027-01').reserved,600000);
+  loan.events.push(loanAction({interest:600000,date:'2026-12-30',principal:1000000,fee:1000,rate:8}));
+  const s=loanState(loan);
+  assert.equal(s.principal,9000000);
+  assert.equal(s.paidInterest,600000);
+  assert.equal(loanCash(loan.events[0]),1601000);
+  assert.equal(summary(data,'2026-12').total,1601000);
+  assert.equal(summary(data,'2027-01').total,0);
+  assert.equal(summary(data,'2028-01').reserved,720000);
+  assert.equal(nextYear('2028-02-29'),'2029-02-28');
+  assert.ok(valid(data));
+});
+test('Rolled interest increases debt without a cash charge, partial payment and closure reconcile',()=>{
+  const loan=loanExample();
+  loan.events.push(loanAction({kind:'roll',interest:0,carry:700000}));
+  const data={...empty(),loans:[loan]};
+  assert.ok(valid(data));
+  assert.equal(loanState(loan).principal,10700000);
+  assert.equal(loanState(loan).rolled,700000);
+  assert.equal(summary(data,'2027-01').paid,0);
+  assert.equal(summary(data,'2027-01').reserved,0);
+  assert.equal(summary(data,'2028-01').reserved,749000);
+  loan.events.push(loanAction({kind:'part',date:'2027-10-01',interest:200000}));
+  assert.equal(loanState(loan).estimated,true);
+  assert.equal(summary(data,'2028-01').reserved,549000);
+  assert.equal(summary(data,'2027-10').total,200000);
+  loan.events.push(loanAction({kind:'close',date:'2028-01-30',interest:549000,principal:10700000}));
+  assert.equal(summary(data,'2028-01').total,11249000);
+  assert.equal(loanState(loan).principal,0);
+  assert.equal(billSchedules(data).length,0);
+  assert.ok(valid(JSON.parse(JSON.stringify(data))));
+  loan.events.push(loanAction());
+  assert.ok(!valid(data));
+});
+test('A split renewal counts cash once and adds only the unpaid share to principal',()=>{
+  const loan=loanExample();
+  const data={...empty(),loans:[loan]};
+  loan.events.push(loanAction({kind:'roll',interest:250000,carry:450000,fee:1500,quote:645000}));
+  assert.equal(loanState(loan).principal,10450000);
+  assert.equal(loanState(loan).cash,251500);
+  assert.equal(summary(data,'2027-01').total,251500);
+  assert.equal(summary(data,'2028-01').reserved,645000);
+  assert.equal(loanState(loan).estimated,false);
+  loan.events.pop();
+  assert.equal(summary(data,'2027-01').reserved,700000);
+  assert.equal(summary(data,'2028-01').total,0);
+});
+test('Invalid loan values and inconsistent histories are rejected',()=>{
+  for(const change of [{principal:0},{rate:-1},{quote:-1},{firstDue:'2027-02-30'},{id:'<bad>'},
+    {events:[loanAction({principal:11000000})]},{events:[loanAction({nextDue:'2027-01-25'})]},
+    {events:[loanAction({kind:'close',principal:0})]}]){
+    assert.ok(!valid({...empty(),loans:[{...loanExample(),...change}]}));
+  }
+});

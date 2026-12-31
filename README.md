@@ -23,10 +23,25 @@ To remove a mistaken bill, open **Bill details → Delete**. The date option rem
 
 Add a separate plan for each group in **Chitti → Add chitti**. Enter the standard monthly amount before discounts, number of months, member count and first due date. The group pool assumes one standard installment per member. The payment schedule uses the number of months independently.
 
-- **Log payment** records the actual discounted installment, any additional fees paid separately and the date paid. Use **View all months** to enter earlier payments or correct an installment. A recorded payment replaces the standard reserve for that installment. Removing the payment reinstates the reserve.
+- Choose **Monthly installments** for a regular chitti. **Log payment** records the discounted installment, separate fees and the date paid. Use **View all months** to enter earlier payments or correct an installment. A recorded payment replaces the standard reserve for that installment. Removing the payment reinstates the reserve.
+- Choose **Flexible / bulk payments** to pay in any amounts on any dates. For an existing chitti, use **Edit → Payment mode**. Switching to flexible keeps all recorded payments and removes the monthly reserves. Use **Add payment** for each transfer, including multiple transfers on the same day. **Payment history** lets you edit or delete one transfer. Each payment and its fees count once on the date paid. Months with no transfers have no deduction.
+- For a flexible plan, **Actual total payable** is the agreed total after discounts, excluding extra fees. Leave it blank to estimate the target from the standard installment × months. Contributions reduce the remaining balance. Use **Finish payments** only when the organizer confirms that the amount paid settles the plan. This sets the agreed total to the contributions paid so far.
 - **Record payout** adds the net payout to Other income on the date received. Keep logging contributions after an early payout. Avoid entering these payments or payouts a second time as bills or income. If your payout was already reduced by fees, do not record those fees again.
-- **Installment savings** compares payments including extra fees with the standard amount for only the installments recorded. The final gain or loss appears once all payments and the payout are entered. It equals net payout minus total contributions and extra fees. The percentage uses the total paid as the denominator.
+- **Installment savings** compares payments including extra fees with the standard amount for the installments recorded. Flexible plans show savings against the full standard total only after reaching the target. The final gain or loss appears once all payments and the payout are entered. It equals net payout minus total contributions and extra fees. The percentage uses the total paid as the denominator.
 - **Compare with an annual rate** discounts the recorded cash flows to the first transaction date, using the effective annual rate you enter and a 365-day year. A positive difference means the chitti came out ahead of that rate. This comparison excludes unrecorded costs, tax and default risk.
+
+## Loans
+
+Choose **Loans → Add loan** for a gold, agricultural or other loan with annual interest. Start with the outstanding principal, annual percentage rate and next interest due date. The tracker reserves only the next interest amount in its due month. The estimate is one year of simple interest on the starting or renewed principal. Enter the lender’s quote to account for actual days, subsidies, different rates or bank adjustments.
+
+Use **Pay / renew** to record an action you took with your lender.
+
+- **Pay interest & renew** records actual interest, optional principal repayment and fees. Check the next due date, rate and optional lender quote. The suggested date advances one year.
+- **Add interest to principal** records a renewal where the lender adds unpaid interest to the balance. Verify the amount added after any cash interest payment. Only the cash portion and fees count as spending.
+- **Partial payment** keeps the current due date and reduces the interest reserve by interest paid. Paying down principal reduces the outstanding balance immediately and affects the next annual estimate at renewal.
+- **Close loan** records the remaining principal, final interest and fees, then ends the schedule.
+
+Enter transactions in date order. Use **History** to correct or delete a record. Cash payments appear in Expenses automatically. Avoid adding a duplicate bill or expense. Spendwise does not send money, contact a lender or renew loans.
 
 ## Storage and backups
 

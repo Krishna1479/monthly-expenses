@@ -447,3 +447,44 @@ nav{gap:clamp(8px,1.55vw,23px)}
 }
 
 .chitResult .link{margin-top:8px}
+#agreed p,.planLinks,.loanCard .chitResult{font-size:13px}
+#agreed p{margin-top:6px}
+.planLinks,.loanChoices{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.planLinks{margin-top:auto;padding-top:20px;color:var(--muted)}
+.loanChoices{justify-content:center}
+.principal{font-size:29px;line-height:1.25;letter-spacing:-.9px;overflow-wrap:anywhere;margin:4px 0 20px}
+.loanCard .chitResult{margin-bottom:20px}
+.chitCurrent.warning{background:#fff1e7}
+.chitCurrent.warning small,.chitCurrent.warning strong{color:#a64022}
+.loanCard .chitCurrent>div{min-width:0}
+.loanCard .chitCurrent strong{margin:4px 0}
+.loanCard .planLinks{border-top:1px solid var(--line);margin-top:20px}
+#nextTerms{display:grid;gap:12px;grid-template-columns:100%}
+form:has(#eventPreview){gap:12px}
+form:has(#eventPreview) p{font-size:13px}
+input[readonly]{color:var(--muted);background:var(--bg)}
+@media(min-width:761px) and (max-width:1220px){
+  nav{gap:8px}
+  nav a{padding:0 3px;font-size:13px}
+}
+@media(min-width:761px) and (max-width:1100px){
+  nav svg{display:none}
+  nav a{padding:0 1px}
+}
+@media(min-width:761px) and (max-width:860px){
+  nav a{font-size:12px}
+  nav{gap:6px}
+  .brand{font-size:18px}
+}
+@media(max-width:550px){
+  nav a{flex-direction:column;gap:4px;font-size:11.5px}
+  nav{height:54px}
+  nav a svg{display:block;width:17px;height:17px}
+  .loanChoices{flex-direction:column;align-items:stretch;width:min(100%,270px)}
+  .planLinks{font-size:12px}
+}
+.toolbar:has([data-action=newLoan]) h1{width:auto}
+@media(max-width:374px){
+  nav a{font-size:10.5px;padding:0}
+  .chitCurrent{flex-wrap:wrap}
+}

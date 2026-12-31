@@ -12,7 +12,7 @@ const Chitti = (() => {
   const monthName=d=>fmt(d,{month:'short',year:'numeric'});
   const presetButtons=()=>`<div class="chitPresets">${presets.map(n=>action('newPlan',rupees(n),'',`data-amount="${n}"`)).join('')}</div>`;
   const title=plan=>`<div class="chitName"><span class="badge" style="--tint:#118a73">${icon('piggy-bank',22)}</span>
-    <div><h2>${escapeHTML(plan.name)}</h2><p>${money(plan.amount)} per month · ${plan.members} members</p></div></div>`;
+    <div><h2>${escapeHTML(plan.name)}</h2><p>${plan.flexible?'Flexible · ':''}${money(plan.amount)} ${plan.flexible?'base':'per month'} · ${plan.members} members</p></div></div>`;
 
   function resultPanel(plan,stats) {
     const {result,remaining,atFullRate,paid}=stats;
@@ -23,12 +23,93 @@ const Chitti = (() => {
         <p>Net payout ${money(plan.payout.amount)} minus total paid ${money(paid)}, including fees. This is the result over ${plan.months} month${plan.months===1?'':'s'}, before adjusting for timing.</p>
         ${action('comparePlan',icon('chart-no-axes-column',15)+' Compare with an annual rate','link',attrs(plan))}</div>`;
     }
+    if(plan.flexible && remaining) return `<p class="chitResult">${money(stats.installments)} paid toward ${money(stats.target)}. Fees are separate. Only recorded payments count against your budget.</p>`;
     if(!remaining) return `<p class="chitResult">All installments recorded. A payout of ${money(paid)} would break even. Enter the net payout to see your final result.</p>`;
     if(plan.payout) return `<p class="chitResult">Payout received. You have ${remaining} installments left to record. Your final result will appear after the last payment.</p>`;
     return `<p class="chitResult">You would need ${money(atFullRate)} to break even if all remaining payments are at the standard amount with no extra fees.</p>`;
   }
 
+  function flexibleCard(plan) {
+    const stats=Budget.chittiStats(plan);
+    const monthPaid=Object.values(plan.payments).filter(p=>p.date.startsWith(month))
+      .reduce((total,p)=>total+p.amount+p.fee,0);
+    return `<section class="chitCard">
+      <div class="sectionHead">${title(plan)}${action('editPlan',icon('pencil',16)+' Edit','link',attrs(plan))}</div>
+      <div class="termInfo"><span>${monthName(plan.date)} – ${monthName(Budget.termEnd(plan.date,plan.months))}</span>
+        <b>${stats.count} payment${stats.count===1?'':'s'}</b></div>
+      <progress max="${stats.target}" value="${Math.min(stats.target,stats.installments)}" aria-label="Amount paid toward target"></progress>
+      <div class="chitCurrent">
+        <div><small>Paid in ${monthName(month)}</small><strong>${money(monthPaid)}</strong></div>
+        ${action('newTransfer',icon('plus',16)+' Add payment','primary',attrs(plan))}
+      </div>
+      <div class="chitNumbers">
+        ${metric(plan.target?'Actual total payable':'Standard total',money(stats.target))}
+        ${metric(stats.credit?'Above target':plan.target?'Remaining':'Estimated remaining',money(stats.credit||stats.remaining))}
+        ${metric('Paid incl. fees',money(stats.paid))}
+        ${metric(stats.complete?'Installment savings':'Fees paid',money(stats.complete?stats.savings:stats.fees))}
+      </div>
+      <div class="chitPayout"><span>${plan.payout?'Payout · '+shortDate(plan.payout.date):'Net payout'}</span>
+        ${action('payout',plan.payout?money(plan.payout.amount)+' '+icon('pencil',14):icon('plus',15)+' Record payout','link',attrs(plan))}</div>
+      ${resultPanel(plan,stats)}
+      <div class="planLinks">${action('transfers','Payment history '+icon('arrow-right',16),'link',attrs(plan))}
+        ${stats.remaining && stats.installments?action('settle','Finish payments','link',attrs(plan)):''}</div>
+    </section>`;
+  }
+
+  function transfers(plan) {
+    const rows=Object.entries(plan.payments).sort(([,a],[,b])=>b.date.localeCompare(a.date))
+      .map(([id,p])=>action('editTransfer',`<span class="label">${shortDate(p.date)}<small>${p.fee?'Extra fee '+money(p.fee):'Contribution'}</small></span>
+        <b>${money(p.amount+p.fee)}</b>${icon('pencil',15)}`,'row',`${attrs(plan)} data-entry="${id}"`)).join('');
+    const s=Budget.chittiStats(plan);
+    modal('Payment history',`${title(plan)}<p>Contributions ${money(s.installments)} · Fees ${money(s.fees)} · Total paid ${money(s.paid)}</p>
+      <div class="chitHistory">${rows || '<p>No payments recorded yet.</p>'}</div>
+      ${action('newTransfer','Add payment','primary',attrs(plan))}`);
+  }
+
+  function transfer(plan,id) {
+    const existing=plan.payments[id];
+    const stats=Budget.chittiStats(plan);
+    modal(existing?'Edit payment':'Add payment',`${title(plan)}
+      ${amountInput('amount','Amount paid',existing?.amount,.01)}
+      ${dateInput('Payment date',existing?.date || (month===current?today:month+'-01'))}
+      ${amountInput('fee','Extra fee, if paid separately',existing?.fee,0,false)}
+      <p id="paymentPreview" class="hint" aria-live="polite"></p>
+      <div class="formActions">${existing?action('removeTransfer',icon('trash-2',15)+' Delete','danger',`${attrs(plan)} data-entry="${id}"`):''}
+        ${submitBtn('Save payment')}</div>`,v=>{
+        const updated=editable();
+        const target=updated.chittis.find(x=>x.id===plan.id);
+        const token=id || 't'+crypto.getRandomValues(new Uint32Array(4)).join('-');
+        target.payments[token]={amount:paise(v.amount),date:v.date,fee:paise(v.fee)};
+        save(updated,'Payment saved · '+shortDate(v.date),v.date.slice(0,7));
+      });
+    const form=dialog.querySelector('form');
+    const preview=()=>{
+      const amount=paise(form.elements.amount.value);
+      const balance=stats.target-stats.installments+(existing?.amount || 0)-amount;
+      $('#paymentPreview').textContent=`${balance<0?'Above target':'Balance after payment'} ${money(Math.abs(balance))}. Only this payment and its fee count in the payment month.`;
+    };
+    form.oninput=preview;
+    preview();
+  }
+
+  function changeTransfers(plan,id) {
+    const before=data;
+    const updated=editable();
+    const record=updated.chittis.find(x=>x.id===plan.id);
+    if(id) {
+      if(!confirm('Delete this payment and its fee? The other payments will stay unchanged.')) return;
+      delete record.payments[id];
+    } else {
+      const amount=Budget.chittiStats(plan).installments;
+      if(!amount || !confirm(`Set the final agreed total to ${money(amount)}? Only do this when the organizer confirms nothing more is due.`)) return;
+      record.target=amount;
+    }
+    save(updated,id?'Payment deleted':'Payments settled',month,()=>save(before,'Restored'));
+  }
+
+
   function planCard(plan) {
+    if(plan.flexible) return flexibleCard(plan);
     const bill=Budget.chittiBill(plan);
     const stats=Budget.chittiStats(plan);
     const date=due(bill,month);
@@ -65,7 +146,7 @@ const Chitti = (() => {
     if(!plans.length) return `<section class="chitStart">
       <span class="badge" style="--tint:#118a73">${icon('piggy-bank',31)}</span>
       <h2>Track your first chitti</h2>
-      <p>Choose the standard monthly installment. You can enter the exact amount you pay each month after the auction discount.</p>
+      <p>Choose the standard installment, then select monthly or flexible payments. Flexible plans let you pay any amount on any date.</p>
       ${presetButtons()}
       ${action('newPlan','Enter a different amount '+icon('arrow-right',15),'link')}
       <p class="chitCaption">Add each chitti separately to compare your payments, savings and final payout.</p>
@@ -85,7 +166,7 @@ const Chitti = (() => {
       <p>Totals cover each plan’s full history. The month picker selects the installment to log. Savings compare recorded installments with the standard payment for those months, after any extra fees. A negative amount means you paid more.</p>
       <p>The group pool assumes each member contributes one standard installment. Your standard total is the monthly amount times the number of months. Neither figure is a guaranteed payout.</p>
       <p>Final gain or loss is the net payout minus all your payments and extra fees. The percentage uses total paid as the base. An early payout may be useful as financing even if the result is negative. Use the optional rate comparison to account for timing.</p>
-      <p>Spendwise reserves the standard amount until you enter an actual payment. The actual payment and any extra fees count once on the payment date. The net payout appears under Other income when received.</p>
+      <p>Monthly plans reserve the standard amount until you log a payment. Flexible plans reserve nothing. Each transfer counts on its payment date. Flexible savings appear once the total payable is met, so unpaid amounts never look like savings. The net payout appears under Other income when received.</p>
     </details>`;
   }
 
@@ -93,13 +174,16 @@ const Chitti = (() => {
     const first=plan?.date || (month===current?today:month+'-01');
     const suggested=plan?.amount || (preset?Number(preset)*100:null);
     modal(plan?'Edit chitti':'Add chitti',`
+      <label>Payment mode<select name="mode">${options({monthly:'Monthly installments',flexible:'Flexible / bulk payments'},plan?.flexible?'flexible':'monthly')}</select></label>
       ${amountInput('amount','Standard monthly installment',suggested,.01)}
+      <div id="agreed">${amountInput('target','Actual total payable, if known',plan?.target,.01,false)}
+        <p>Enter the agreed total after discounts, excluding fees. Leave blank to use the standard installment × months.</p></div>
       <label>Plan name (optional)<input name="title" maxlength="80" value="${escapeHTML(plan?.name || '')}" placeholder="e.g. Family chitti"></label>
       <div class="pair"><label>Months<input name="months" type="number" inputmode="numeric" required min="1" max="1200" placeholder="e.g. 20" value="${plan?.months || ''}"></label>
       <label>Members<input name="members" type="number" inputmode="numeric" required min="2" max="10000" placeholder="e.g. 20" value="${plan?.members || ''}"></label></div>
       ${dateInput('First due date',first)}
       <p class="hint" id="planPreview" aria-live="polite"></p>
-      <p>Each month starts with the standard amount reserved. Log the actual payment in Chitti to replace it. Avoid adding a separate bill.</p>
+      <p id="modeInfo"></p>
       ${warning()}
       <div class="formActions">${plan?action('deletePlan',icon('trash-2',16)+' Delete','danger',attrs(plan)):''}
       ${submitBtn(plan?'Save changes':'Create chitti')}</div>`,v=>{
@@ -110,26 +194,36 @@ const Chitti = (() => {
         const amount=paise(v.amount);
         const record={id:plan?.id || crypto.getRandomValues(new Uint32Array(4)).join('-'),
           amount,name:v.title.trim() || rupees(amount/100)+' chitti',date:v.date,
-          months:Number(v.months),members:Number(v.members),payments:plan?.payments || {},payout:plan?.payout || null};
+          months:Number(v.months),members:Number(v.members),payments:plan?.payments || {},payout:plan?.payout || null,
+          flexible:v.mode==='flexible',target:v.target?paise(v.target):null};
         if(plan) {
-          if(Object.keys(record.payments).some(m=>!due(Budget.chittiBill(record),m)))
-            return alert('This change would leave recorded payments outside the plan. Correct those payments first.');
+          if(!record.flexible) {
+            record.payments=Budget.monthlyPayments(record);
+            if(!record.payments) return alert('Monthly mode needs one payment per month within the term. Your existing payments have been kept. Review payment history or keep flexible mode.');
+            if(plan.flexible && !confirm('Switch to monthly installments? Existing payments will be kept, remaining months will reserve the standard amount and the flexible target will be removed.')) return;
+          }
           updated.chittis[updated.chittis.findIndex(x=>x.id===plan.id)]=record;
         } else updated.chittis.push(record);
-        const target=due(Budget.chittiBill(record),month)?month:v.date.slice(0,7);
+        const target=record.flexible || due(Budget.chittiBill(record),month)?month:v.date.slice(0,7);
         save(updated,plan?'Chitti updated':'Chitti created',target);
       });
     const fields=dialog.querySelector('form').elements;
     function preview(){
+      const flexible=fields.mode.value==='flexible';
+      fields.target.disabled=$('#agreed').hidden=!flexible;
+      fields.target.max='1199999999988';
+      $('#modeInfo').textContent=flexible?
+        'Existing payments stay recorded. No monthly reserve. Log each transfer for the date and amount actually paid.':
+        'Each month starts with the standard amount reserved. Log the actual payment to replace it. Avoid adding a separate bill.';
       const amount=paise(fields.amount.value);
       const months=Number(fields.months.value);
       const members=Number(fields.members.value);
       const end=Budget.termEnd(fields.date.value,months);
       $('#planPreview').textContent=amount>0 && end && members>=2?
-        `Group pool ${money(members*amount)} · Standard total ${money(months*amount)} · Last due ${shortDate(end)}`:
+        `Group pool ${money(members*amount)} · Standard total ${money(months*amount)} · Term ends ${shortDate(end)}`:
         'The group pool is the standard amount multiplied by the number of members.';
     }
-    dialog.querySelector('form').oninput=preview;
+    dialog.querySelector('form').oninput=fields.mode.onchange=preview;
     preview();
   }
 
@@ -232,6 +326,11 @@ const Chitti = (() => {
   function handle(a,plan,date,button) {
     switch(a) {
       case 'openChitti': location.hash='chitti'; return;
+      case 'settle': return changeTransfers(plan);
+      case 'removeTransfer': return changeTransfers(plan,button.dataset.entry);
+      case 'newTransfer': return transfer(plan);
+      case 'editTransfer': return transfer(plan,button.dataset.entry);
+      case 'transfers': return transfers(plan);
       case 'newPlan': return planForm(null,button.dataset.amount);
       case 'editPlan': return planForm(plan);
       case 'comparePlan': return compare(plan);

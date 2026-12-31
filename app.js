@@ -39,7 +39,7 @@ const link = (href,label='View all') => `<a href="#${href}" class="link">${label
 const warning = () => demo ? '<p class="hint">Saving starts your own budget and clears the sample entries.</p>' : '';
 const options = (choices, value) => Object.entries(choices).map(([k,v])=>`<option value="${escapeHTML(k)}" ${k===String(value)?'selected':''}>${escapeHTML(v)}</option>`).join('');
 const categoryNames = Object.fromEntries(Object.keys(categories).map(k=>[k,k]));
-const navItems = {overview:['layout-dashboard','Overview'],income:['banknote','Income'],expenses:['receipt-text','Expenses'],recurring:['repeat-2','Recurring'],chitti:['piggy-bank','Chitti']};
+const navItems = {overview:['layout-dashboard','Overview'],income:['banknote','Income'],expenses:['receipt-text','Expenses'],recurring:['repeat-2','Recurring'],chitti:['piggy-bank','Chitti'],loans:['landmark','Loans']};
 
 function notify(message,undo) {
   const el = $('#toast');
@@ -140,9 +140,10 @@ function badge(item) {
 
 function expenseRow({item,dueDate,date,paid}) {
   const info = item.every ? ' · '+(paid?'Paid':'Reserved')+(date!==dueDate?' · Due '+shortDate(dueDate):'') : '';
-  return action(item.every?'bill':'edit',`${badge(item)}
+  const cmd=item.loan?'loanPayment':item.plan?.flexible?'editTransfer':item.every?'bill':'edit';
+  return action(cmd,`${badge(item)}
     <span class="label">${escapeHTML(item.name)}<small>${escapeHTML(item.category)}${info}</small></span>
-    <span class="when">${fmt(date)}</span><b>${masked?'':'−'}${money(item.amount)}</b>`,'row expense',`data-id="${item.id}" data-date="${dueDate}"`);
+    <span class="when">${fmt(date)}</span><b>${masked?'':'−'}${money(item.amount)}</b>`,'row expense',`data-id="${item.id}" data-date="${dueDate}" data-entry="${item.entry??''}"`);
 }
 
 function incomePage(s) {
@@ -198,7 +199,7 @@ function listRows(s) {
   if (page==='expenses') return s.charges.filter(({item:x}) => (!filter || filter===x.category)
     && (x.name+' '+x.category).toLowerCase().includes(query.trim().toLowerCase())).map(expenseRow).join('') || emptyState(false);
   if (!allBills) return s.bills.map(x=>billRow(x,due(x,month))).join('') || emptyState(true);
-  return Budget.billSchedules(data).map(x=>[x,next(x,month+'-01')])
+  return Budget.billSchedules(data).map(x=>[x,x.loan?x.date:next(x,month+'-01')])
     .sort((a,b)=>(a[1]||'z').localeCompare(b[1]||'z')).map(([x,d])=>billRow(x,d)).join('') || emptyState(true);
 }
 
@@ -220,16 +221,17 @@ function render() {
     `<a href="#${k}" ${page===k?'aria-current="page"':''}>${icon(i)}${label}</a>`).join('');
   $('#actions').innerHTML = (demo?action('salary','<span>Sample data</span> Set up budget '+icon('arrow-right',15),'setup'):
     action('salary',icon('wallet',17)+' Salary','salaryBtn')) + square('settings','settings','Settings');
-  const recurring = page==='recurring';
-  const title = {overview:'Monthly overview',income:'Income',expenses:'Expenses',recurring:'Recurring bills',chitti:'Chitti'}[page];
-  const addIncome = action('newIncome',icon('plus',20)+'Add income',page==='income'?'primary':'secondary quickIncome');
+  const title = {overview:'Monthly overview',income:'Income',expenses:'Expenses',recurring:'Recurring bills',chitti:'Chitti',loans:'Loans'}[page];
+  const [cmd,label] = {income:['newIncome','Add income'],recurring:['newBill','Add bill'],
+    chitti:['newPlan','Add chitti'],loans:['newLoan','Add loan']}[page] || ['new','Add expense'];
+  const views={overview,income:incomePage,expenses:list,recurring:list,chitti:Chitti.page,loans:Loans.page};
   document.title = 'Spendwise · '+title;
   $('#main').innerHTML = `${blocked?'<p class="warning">Browser storage is unavailable or unreadable. Saving is disabled to protect your data.</p>':''}
     <div class="toolbar"><h1>${title}</h1>
-      ${monthPicker()}
-      ${page==='overview'?addIncome:''}
-      ${page==='income'?addIncome:page==='chitti'?action('newPlan',icon('plus',20)+'Add chitti','primary'):action(recurring?'newBill':'new',icon('plus',20)+(recurring?'Add bill':'Add expense'),'primary')}</div>
-    ${page==='overview'?overview(s):page==='income'?incomePage(s):page==='chitti'?Chitti.page(s):list(s)}
+      ${page==='loans'?'':monthPicker()}
+      ${page==='overview'?action('newIncome',icon('plus',20)+'Add income','secondary quickIncome'):''}
+      ${action(cmd,icon('plus',20)+label,'primary')}</div>
+    ${views[page](s)}
     <footer>${icon('lock-keyhole',14)} ${demo?'Sample data · Set up your budget to start tracking':'Saved in this browser only'} ${action('settings','Backup & restore','link')}</footer>`;
   if(page==='expenses') {
     $('#search').oninput = e => {query=e.target.value; $('#rows').innerHTML=listRows(s);};
@@ -533,6 +535,7 @@ function settings() {
     <input hidden type="file" id="restore" accept=".json,application/json">
     <details><summary>How is the balance calculated?</summary>
     <p>Left to spend is your salary plus other income for the month, minus one-time expenses, payments made this month and unpaid bills due this month. An early or late payment counts only in its payment month. Avoid recording them again as expenses. Unused money doesn’t carry forward.</p>
+    <p>Flexible chittis count only when you pay. Monthly chittis reserve the standard installment. Loans reserve the next interest amount until you record the payment or renewal.</p>
     <p>The chart combines smaller categories under Other when there are more than six categories. Unpaid bills show the next unpaid date per schedule from the start of the selected month.</p></details>`);
   $('#restore').onchange = async e=>{
     const file=e.target.files[0];
@@ -540,7 +543,7 @@ function settings() {
     try {
       const backup=JSON.parse(await file.text());
       if (!valid(backup)) throw Error();
-      if(confirm(`Restore ${backup.items.length} entries, ${backup.chittis?.length || 0} chitti plans and ${Object.keys(backup.salaries).length} salary records? This will replace the budget in this browser.`))
+      if(confirm(`Restore ${backup.items.length} entries, ${backup.chittis?.length || 0} chitti plans, ${backup.loans?.length || 0} loans and ${Object.keys(backup.salaries).length} salary records? This will replace the budget in this browser.`))
         save(backup,'Backup restored');
     } catch { alert('Invalid Spendwise backup. No changes made.'); }
     e.target.value='';
@@ -563,6 +566,8 @@ document.addEventListener('click',event=>{
   const {action:a,id,date} = button.dataset;
   const item=data.items.find(x=>x.id===id);
   const plan=data.chittis?.find(x=>x.id===id);
+  const loan=data.loans?.find(x=>x.id===id);
+  if(loan || a==='newLoan') return Loans.handle(a,loan,button);
   if(plan || a==='newPlan' || a==='openChitti') return Chitti.handle(a,plan,date,button);
   switch(a){
     case 'dashboard': location.hash='overview'; dialog.close(); return;
