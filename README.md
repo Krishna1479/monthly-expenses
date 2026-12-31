@@ -1,0 +1,28 @@
+# Spendwise
+
+A personal salary and expense tracker for GitHub Pages. It runs in the browser with no build step or external services. All amounts are in Indian rupees.
+
+## Start tracking
+
+1. Select **Set up budget** and enter your monthly take-home salary and starting month. Saving replaces the sample data.
+2. Go to **Recurring → Add bill** for rent, EMIs, subscriptions, mobile recharges and insurance. Enter the full cost and the first due date. Choose the interval in months. For a loan, set an end date that includes the last payment.
+3. Use **Add expense** for purchases. Select an entry to edit or delete it. Use the month arrows or select the month name to browse your history.
+4. Select a bill in **Recurring** to mark it paid. The balance already includes it, so you do not need to add a second expense.
+
+**Left to spend** equals the month's salary minus one-time expenses and every bill due that month, paid or unpaid. There is no carryover. For example, a ₹900 recharge every three months beginning in January counts as ₹900 in January and April, and ₹0 in February and March. A due date on the 31st moves to the last day of shorter months.
+
+**Salary** changes take effect in the chosen month and continue until the next change. Editing a recurring schedule affects all its occurrences. To change an amount without revising history, end the old schedule and add a new one.
+
+## Storage and backups
+
+The site uses localStorage. Records are local to a particular browser profile and web origin. The code does not send financial data to a server. There is no login, cloud sync or encryption. Anyone with access to this browser profile, and scripts running on the same origin, may be able to read entries. Other GitHub Pages projects on the same hostname share that origin. Use a trusted device and origin.
+
+Use **Settings → Export backup** regularly, especially before moving from a local file to GitHub Pages or changing devices. Save the JSON file privately. Never upload backups to the public repository. **Restore backup** replaces existing entries after confirmation. Clearing site data or closing a private session can remove your entries.
+
+## GitHub Pages
+
+Publish the contents of this repository on the main branch. In **Settings → Pages**, select **Deploy from a branch**, choose **main** and **/ (root)**, and save. The site uses relative paths and works under a project URL.
+
+For local development, run `python3 -m http.server 8080 --bind 127.0.0.1` here and open `http://127.0.0.1:8080/`. Run calculation tests with `node --test budget.test.js`.
+
+DM Sans and Lucide icons are bundled with their licenses in the assets folder.

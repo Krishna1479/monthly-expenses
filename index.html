@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f8fa">
+  <meta name="description" content="Plan monthly salary, recurring bills and everyday expenses in Indian rupees. Your entries are stored in your browser.">
+  <title>Spendwise · Monthly expenses</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="assets/icons.js"></script>
+  <script defer src="budget.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header><div class="wrap">
+    <a href="#overview" class="brand"><img src="assets/logo.svg" alt="" width="36" height="36">Spendwise</a>
+    <nav id="nav" aria-label="Main"></nav>
+    <div id="actions"></div>
+  </div></header>
+  <main class="wrap" id="main"><noscript>This tracker requires JavaScript to calculate and store your budget.</noscript></main>
+  <dialog aria-labelledby="heading" id="dialog"></dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
