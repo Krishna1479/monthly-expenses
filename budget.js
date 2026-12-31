@@ -6,6 +6,7 @@ const Budget = (() => {
     Housing: ['house', '#4296b0'],
     'EMIs & loans': ['landmark', '#6488e9'],
     Chitti: ['piggy-bank', '#208879'],
+    'Friends & family': ['arrow-down-left', '#777bd5'],
     'Food & dining': ['utensils', '#f5a34a'],
     Shopping: ['shopping-bag', '#a385e9'],
     Transport: ['car', '#f37d79'],
@@ -105,7 +106,7 @@ const Budget = (() => {
   function billSchedules(data) {
     return [...data.items.filter(x=>x.kind!=='income' && x.every),
       ...(data.chittis || []).filter(x=>!x.flexible).map(chittiBill),
-      ...(data.loans || []).map(loanBill).filter(Boolean)];
+      ...(data.loans || []).map(x=>loanBill(x)).filter(Boolean)];
   }
   // Monthly payments use installment keys. Flexible payments may share dates.
   // Keep existing installment keys when converting, including early payments.
@@ -150,10 +151,132 @@ const Budget = (() => {
     return {first,difference:Math.round(plan.payout.amount*factor(plan.payout.date)-cost)};
   }
   function forInstallment(item,m) {
+    const row=item.loan && item.byMonth?.[m];
+    if(row) return {...item,amount:row.amount,entry:row.entry};
     const payment=item.plan?.payments[m];
     return payment ? {...item,amount:payment.amount+payment.fee} : item;
   }
-  const loanTypes=['Gold loan','Agricultural loan','Other loan'];
+  const loanTypes=['Gold loan','Agricultural loan','Other loan','Car loan','House loan','Bike loan',
+    'Personal loan','Education loan','Credit card EMI'];
+  const fixedLoan=x=>x.mode==='installments';
+  const annualLoan=x=>!x.mode || x.mode==='annual';
+  const validCount=n=>Number.isInteger(n) && n>=1 && n<=1200;
+  // Equal payments on a reducing balance. Round money only at the payment boundary.
+  function calculateEMI(principal,rate,count,every=1) {
+    const r=rate*every/1200;
+    return Math.round(r?principal*r/-Math.expm1(-count*Math.log1p(r)):principal/count);
+  }
+  function installmentDate(x,i) {
+    return dayIn(shift(x.firstDue,i*x.every),Number(x.firstDue.slice(-2)));
+  }
+  function installmentState(x) {
+    const fixed=fixedLoan(x);
+    if(!fixed && x.mode!=='flexible') throw Error('Choose a repayment schedule.');
+    if(fixed && (!validCount(x.count) || !validCount(x.every) || x.every>120 ||
+      !dateOK(x.firstDue) || !monthOK(shift(x.firstDue,(x.count-1)*x.every)) ||
+      (x.emi!=null && (!amountOK(x.emi) || !x.emi))))
+      throw Error('Check your payment interval, first due date and remaining installments.');
+    const calculated=fixed?calculateEMI(x.principal,x.rate,x.count,x.every):0;
+    const emi=fixed?x.emi??calculated:0;
+    const interestFor=n=>Math.round(n*x.rate*x.every/1200);
+    if(fixed && (!amountOK(emi) || emi<=interestFor(x.principal)))
+      throw Error('The installment must cover interest and reduce principal. Check the bank amount.');
+    const paid=new Map();
+    let principal=x.principal,paidPrincipal=0,paidInterest=0,fees=x.setupFee||0;
+    for(const [i,e] of x.events.entries()) {
+      if(!e || !dateOK(e.date) || ![e.principal,e.interest,e.fee].every(amountOK) ||
+         !loanCash(e) || e.principal>principal || !principal || (x.opened && e.date<x.opened))
+        throw Error('Check the payment date and amount against the outstanding balance.');
+      if(e.kind==='emi') {
+        if(!fixed || !Number.isInteger(e.slot) || e.slot<0 || e.slot>=x.count ||
+          paid.has(e.slot) || !e.principal)
+          throw Error('Check the installment. Each scheduled payment can only be recorded once.');
+        paid.set(e.slot,{...e,entry:String(i)});
+      } else if(!['part','close'].includes(e.kind) || (e.kind==='close')!==(e.principal===principal)) {
+        throw Error('Choose Close loan to pay the full outstanding principal.');
+      }
+      principal-=e.principal;
+      paidPrincipal+=e.principal;
+      paidInterest+=e.interest;
+      fees+=e.fee;
+    }
+    // Never reduce actual debt for projected payments. Reforecast only outstanding
+    // installments and keep every recorded payment tied to its original slot.
+    let balance=principal, futureInterest=0;
+    const rows=[];
+    if(fixed) for(let slot=0;slot<x.count;slot++) {
+      const date=installmentDate(x,slot);
+      const e=paid.get(slot);
+      if(e) {
+        rows.push({slot,date,paidOn:e.date,entry:e.entry,amount:loanCash(e),principal:e.principal,interest:e.interest,fee:e.fee});
+      } else if(balance) {
+        const interest=interestFor(balance);
+        const last=slot===x.count-1;
+        const portion=last?balance:Math.min(balance,emi-interest);
+        if(!amountOK(interest) || portion<=0) throw Error('Check the interest rate and installment amount.');
+        rows.push({slot,date,amount:portion+interest,principal:portion,interest,fee:0});
+        balance-=portion;
+        futureInterest+=interest;
+      }
+    }
+    if(fixed && balance) throw Error('The final installment must clear the balance. Check the payment split or remaining term.');
+    const pending=rows.filter(r=>!r.paidOn);
+    return {principal,paidInterest,paidPrincipal,fees,cash:paidPrincipal+paidInterest+fees,
+      rate:x.rate,emi,calculated,rows,pending,paidCount:paid.size,futureInterest,
+      dueDate:pending[0]?.date||null,interestDue:pending[0]?.interest||0,finish:pending.at(-1)?.date||null};
+  }
+  function installmentBill(x,s) {
+    if(!s.rows.length) return null;
+    const byMonth=Object.fromEntries(s.rows.map(r=>[r.date.slice(0,7),r]));
+    const paid=Object.keys(byMonth).filter(m=>byMonth[m].paidOn);
+    const excluded=[];
+    const end=s.rows.at(-1).date;
+    for(let i=0;i<=s.rows.at(-1).slot;i++) {
+      const m=shift(x.firstDue,i*x.every);
+      if(!byMonth[m]) excluded.push(m);
+    }
+    return {id:x.id,loan:x,name:x.name+' · '+(x.every===1?'EMI':'Installment'),category:'EMIs & loans',
+      date:x.firstDue,end,amount:s.emi,every:x.every,byMonth,paid,excluded,
+      paidOn:Object.fromEntries(paid.map(m=>[m,byMonth[m].paidOn]))};
+  }
+  function yearlySuggestions(data,m) {
+    const result=[];
+    for(const loan of data.loans||[]) {
+      const s=loanState(loan);
+      const row=annualLoan(loan)?{date:s.dueDate,amount:s.interestDue}:
+        loan.every===12?s.pending.find(r=>r.date.slice(0,7)>=m):null;
+      if(!row?.date || !row.amount) continue;
+      const months=index(row.date)-index(m)+1;
+      if(months<2 || months>12) continue;
+      result.push({id:loan.id,name:loan.name,date:row.date,amount:row.amount,months,
+        monthly:Math.ceil(row.amount/months)});
+    }
+    return result;
+  }
+
+  function personBalance(x) {
+    return x.amount-sum(x.payments);
+  }
+  function validPerson(x) {
+    return ['borrowed','lent'].includes(x.direction) && typeof x.name==='string' && x.name.trim() && x.name.length<=80 &&
+      typeof x.note==='string' && x.note.length<=200 && dateOK(x.date) &&
+      (!x.due?x.due==='':dateOK(x.due) && x.due>=x.date) &&
+      amountOK(x.amount) && x.amount>0 && typeof x.include==='boolean' &&
+      Array.isArray(x.payments) && x.payments.every(p=>p && amountOK(p.amount) && p.amount>0 &&
+        dateOK(p.date) && p.date>=x.date && typeof p.include==='boolean') && personBalance(x)>=0;
+  }
+  function personRecords(person) {
+    const borrowed=person.direction==='borrowed';
+    const result=[];
+    function add(p,entry,incoming,label) {
+      if(!p.include) return;
+      result.push({id:person.id,person,entry,name:person.name+' · '+label,
+        ...(incoming?{kind:'income'}:{category:'Friends & family'}),date:p.date,amount:p.amount,every:0,end:''});
+    }
+    add(person,'',borrowed,borrowed?'Borrowed':'Lent');
+    person.payments.forEach((p,i)=>add(p,String(i),!borrowed,borrowed?'Repaid':'Received back'));
+    return result;
+  }
   function nextYear(date) {
     const m=shift(date,12);
     return monthOK(m)?dayIn(m,Number(date.slice(-2))):'';
@@ -162,9 +285,10 @@ const Budget = (() => {
   const loanCash=e=>e.interest+e.principal+e.fee;
   // Replay renewals in order. A rollover increases the debt, never cash spent.
   function loanState(loan) {
+    if(!annualLoan(loan)) return installmentState(loan);
     let {principal,rate,firstDue:dueDate,quote}=loan;
     let estimated=quote===null;
-    let paidInterest=0,paidPrincipal=0,fees=0,rolled=0,previous='';
+    let paidInterest=0,paidPrincipal=0,fees=loan.setupFee||0,rolled=0,previous=loan.opened||'';
     for(const e of loan.events) {
       if(!principal || !e || !dateOK(e.date) || e.date<previous ||
         ![e.interest,e.principal,e.fee,e.carry].every(amountOK) || e.principal>principal)
@@ -202,8 +326,8 @@ const Budget = (() => {
     return {principal,rate,dueDate,quote,estimated,interestDue:quote ?? yearlyInterest(principal,rate),
       paidInterest,paidPrincipal,fees,rolled,cash:paidInterest+paidPrincipal+fees};
   }
-  function loanBill(loan) {
-    const state=loanState(loan);
+  function loanBill(loan,state=loanState(loan)) {
+    if(fixedLoan(loan)) return installmentBill(loan,state);
     if(!state.dueDate || !state.interestDue) return null;
     return {id:loan.id,name:loan.name+(state.estimated?' · Est. interest':' · Interest'),category:'EMIs & loans',loan,
       amount:state.interestDue,date:state.dueDate,end:state.dueDate,every:12,paid:[]};
@@ -233,11 +357,14 @@ const Budget = (() => {
     const effective = Object.keys(data.salaries).filter(k => k <= m).sort().at(-1);
     const salary = data.salaries[effective] ?? 0;
     const records=[...data.items];
+    for(const person of data.people||[]) records.push(...personRecords(person));
     for(const loan of data.loans || []) {
       const bill=loanBill(loan);
       if(bill) records.push(bill);
+      if(loan.setupFee) records.push({id:loan.id,loan,entry:'setup',name:loan.name+' · Processing fee',
+        category:'EMIs & loans',date:loan.feeDate,amount:loan.setupFee,every:0,end:''});
       loan.events.forEach((event,i)=>{
-        if(loanCash(event)>0) records.push({id:loan.id,loan,entry:String(i),name:loan.name,
+        if(event.kind!=='emi' && loanCash(event)>0) records.push({id:loan.id,loan,entry:String(i),name:loan.name,
           category:'EMIs & loans',date:event.date,amount:loanCash(event),every:0,end:''});
       });
     }
@@ -308,7 +435,14 @@ const Budget = (() => {
   const validRate = n => Number.isFinite(n) && n>=0 && n<=100;
   function validLoan(loan) {
     if(!loanTypes.includes(loan.type) || typeof loan.name!=='string' || !loan.name.trim() || loan.name.length>80
-        || !amountOK(loan.principal) || !loan.principal || !validRate(loan.rate) || !dateOK(loan.firstDue)
+        || !amountOK(loan.principal) || !loan.principal || !validRate(loan.rate)
+        || ![undefined,'annual','installments','flexible'].includes(loan.mode)
+        || (loan.mode!=='flexible' && !dateOK(loan.firstDue))
+        || (loan.opened!=null && (!dateOK(loan.opened) || (loan.firstDue && loan.opened>loan.firstDue)))
+        || (loan.original!=null && (!amountOK(loan.original) || loan.original<loan.principal))
+        || (loan.tenure!=null && (!validCount(loan.tenure) || loan.tenure<loan.count))
+        || (loan.lender!=null && (typeof loan.lender!=='string' || loan.lender.length>80))
+        || (loan.setupFee!=null && (!amountOK(loan.setupFee) || (loan.setupFee && !dateOK(loan.feeDate))))
         || !(loan.quote===null || amountOK(loan.quote)) || !Array.isArray(loan.events)) return false;
     try { loanState(loan); return true; } catch { return false; }
   }
@@ -330,6 +464,11 @@ const Budget = (() => {
     if (data?.version !== 1 || !data.salaries || typeof data.salaries !== 'object'
         || Array.isArray(data.salaries) || !Array.isArray(data.items)) return false;
     const ids = new Set();
+    if(data.people!==undefined && (!Array.isArray(data.people) || !data.people.every(person=>{
+      if(!person || typeof person.id!=='string' || !/^[\w-]{1,64}$/.test(person.id) || ids.has(person.id)) return false;
+      ids.add(person.id);
+      return validPerson(person);
+    }))) return false;
     if(data.loans!==undefined && (!Array.isArray(data.loans) || !data.loans.every(loan=>{
       if(!loan || typeof loan.id!=='string' || !/^[\w-]{1,64}$/.test(loan.id) || ids.has(loan.id)) return false;
       ids.add(loan.id);
@@ -342,7 +481,7 @@ const Budget = (() => {
     }))) return false;
     return Object.entries(data.salaries).every(([m,s]) => monthOK(m) && amountOK(s)) &&
       data.items.every(x => {
-        if (!x || x.plan!==undefined || x.loan!==undefined || x.entry!==undefined || typeof x.id !== 'string' || !/^[\w-]{1,64}$/.test(x.id) || ids.has(x.id)) return false;
+        if (!x || x.plan!==undefined || x.loan!==undefined || x.person!==undefined || x.entry!==undefined || typeof x.id !== 'string' || !/^[\w-]{1,64}$/.test(x.id) || ids.has(x.id)) return false;
         ids.add(x.id);
         return typeof x.name === 'string' && x.name.trim() && x.name.length<=80
           && amountOK(x.amount) && x.amount>0
@@ -360,6 +499,7 @@ const Budget = (() => {
   }
   return {categories,iso,local,shift,dayIn,sum,empty,due,next,adjacent,paymentDate,setPayment,removeInstallment,termEnd,installmentNumber,summary,sample,valid,monthOK,
     chittiBill,chittiStats,billSchedules,compareChitti,monthlyPayments,
-    loanTypes,loanState,nextYear,yearlyInterest,loanCash};
+    loanTypes,loanState,nextYear,yearlyInterest,loanCash,loanBill,forInstallment,calculateEMI,
+    fixedLoan,annualLoan,yearlySuggestions,personBalance};
 })();
 if (typeof module !== 'undefined') module.exports = Budget;

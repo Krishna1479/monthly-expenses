@@ -32,7 +32,23 @@ Add a separate plan for each group in **Chitti → Add chitti**. Enter the stand
 
 ## Loans
 
-Choose **Loans → Add loan** for a gold, agricultural or other loan with annual interest. Start with the outstanding principal, annual percentage rate and next interest due date. The tracker reserves only the next interest amount in its due month. The estimate is one year of simple interest on the starting or renewed principal. Enter the lender’s quote to account for actual days, subsidies, different rates or bank adjustments.
+Open [Loans](https://krishna1479.github.io/monthly-expenses/#loans) and choose **Add loan**. Pick a loan type or use **Other loan** and give it a name. Existing recurring bills stay separate. Keep each loan in one place to avoid duplicate charges.
+
+### Scheduled installments
+
+For an existing loan, start with your outstanding balance, annual rate, next due date and installments left. No past payments are required. You can also enter the original loan details, lender and a separately paid processing fee.
+
+Choose monthly, quarterly, half-yearly, yearly or a custom interval in months. Spendwise calculates equal payments on the reducing balance using the annual rate divided into payment periods. Enter your bank’s installment to override the estimate. Check the final payment, which covers the remaining balance and can differ from the other installments.
+
+**View schedule** shows the principal and interest split. Select an installment to record the actual amount, interest and payment date. Unpaid installments appear in Recurring and count only in their due month. A recorded payment replaces that reserve and counts once in its payment month. **Part payment or foreclosure** estimates the effect of an extra principal payment or early closure, assuming unchanged rates and excluding future fees.
+
+The Loans dashboard shows the current month's scheduled monthly EMIs as a share of take-home salary. It covers loans entered here. The calendar shows upcoming unpaid installments. For a yearly payment, Overview suggests a monthly amount from the selected month through the due month, assuming nothing is already saved. This suggestion never deducts money.
+
+**Flexible payments** lets you log principal and interest whenever you pay, with no automatic reserve.
+
+### Yearly interest and renewal
+
+Choose **Yearly interest & renewal** for loans where you pay or roll over interest each year. The tracker reserves only the next interest amount in its due month. The estimate is one year of simple interest on the starting or renewed principal. Enter the lender’s quote to account for actual days, subsidies, different rates or bank adjustments.
 
 Use **Pay / renew** to record an action you took with your lender.
 
@@ -42,6 +58,12 @@ Use **Pay / renew** to record an action you took with your lender.
 - **Close loan** records the remaining principal, final interest and fees, then ends the schedule.
 
 Enter transactions in date order. Use **History** to correct or delete a record. Cash payments appear in Expenses automatically. Avoid adding a duplicate bill or expense. Spendwise does not send money, contact a lender or renew loans.
+
+## Friends and family
+
+Open [Friends & family](https://krishna1479.github.io/monthly-expenses/#people) under Loans. Choose **I borrowed** or **I lent**, enter a name, amount and transfer date, and optionally set a due date. Log repayments in full or in parts. Due dates are reminders only.
+
+With **Include this transfer in my budget** enabled, incoming money counts under Other income and outgoing money counts as an expense. Switch this off for an opening balance or a transfer you already recorded. Each repayment has its own switch.
 
 ## Storage and backups
 

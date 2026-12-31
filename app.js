@@ -140,7 +140,7 @@ function badge(item) {
 
 function expenseRow({item,dueDate,date,paid}) {
   const info = item.every ? ' · '+(paid?'Paid':'Reserved')+(date!==dueDate?' · Due '+shortDate(dueDate):'') : '';
-  const cmd=item.loan?'loanPayment':item.plan?.flexible?'editTransfer':item.every?'bill':'edit';
+  const cmd=item.person?'personEntry':item.loan?'loanPayment':item.plan?.flexible?'editTransfer':item.every?'bill':'edit';
   return action(cmd,`${badge(item)}
     <span class="label">${escapeHTML(item.name)}<small>${escapeHTML(item.category)}${info}</small></span>
     <span class="when">${fmt(date)}</span><b>${masked?'':'−'}${money(item.amount)}</b>`,'row expense',`data-id="${item.id}" data-date="${dueDate}" data-entry="${item.entry??''}"`);
@@ -149,9 +149,9 @@ function expenseRow({item,dueDate,date,paid}) {
 function incomePage(s) {
   const salary = action('salary',`<span class="badge" style="--tint:#128d7d">${icon('wallet',20)}</span>
     <span class="label">Take-home salary<small>Monthly</small></span><b>${money(s.salary)}</b>${icon('pencil',16)}`,'row');
-  const sources = s.sources.map(item=>action(item.plan?'payout':'edit',`<span class="badge" style="--tint:#128d7d">${icon('banknote',20)}</span>
+  const sources = s.sources.map(item=>action(item.person?'personEntry':item.plan?'payout':'edit',`<span class="badge" style="--tint:#128d7d">${icon('banknote',20)}</span>
     <span class="label">${escapeHTML(item.name)}<small>${item.every?rhythm(item.every):'One time'} · ${fmt(due(item,month))}</small></span>
-    <b>${money(item.amount)}</b>${icon('pencil',16)}`,'row',`data-id="${item.id}"`)).join('');
+    <b>${money(item.amount)}</b>${icon('pencil',16)}`,'row',`data-id="${item.id}" data-entry="${item.entry??''}"`)).join('');
   return `<section class="list full incomeList">
     <div class="sectionHead"><h2>Total income · ${money(s.income)}</h2></div>
     ${salary}
@@ -162,6 +162,7 @@ function incomePage(s) {
 }
 
 function billRow(item, date, compact=false) {
+  if(date && item.loan) item=Budget.forInstallment(item,date.slice(0,7));
   const paid = date && item.paid.includes(date.slice(0,7));
   const label = !date?'Ended':paid?'Paid':date<today?'Overdue':date===today?'Due today':'Pending';
   const when = date ? `<span class="tile"><small>${fmt(date,{month:'short'})}</small>${date.slice(-2)}</span>` : badge(item);
@@ -192,6 +193,7 @@ function overview(s) {
     <section class="list"><div class="sectionHead"><h2>Unpaid bills</h2>${link('schedules')}</div>
       ${overdue.length && month===current?link('recurring',overdue.length+' overdue this month'):''}
       ${upcoming.map(([x,d])=>billRow(x,d,true)).join('') || emptyState(true)}</section>
+    ${Loans.suggestions()}
   </div>`;
 }
 
@@ -199,7 +201,7 @@ function listRows(s) {
   if (page==='expenses') return s.charges.filter(({item:x}) => (!filter || filter===x.category)
     && (x.name+' '+x.category).toLowerCase().includes(query.trim().toLowerCase())).map(expenseRow).join('') || emptyState(false);
   if (!allBills) return s.bills.map(x=>billRow(x,due(x,month))).join('') || emptyState(true);
-  return Budget.billSchedules(data).map(x=>[x,x.loan?x.date:next(x,month+'-01')])
+  return Budget.billSchedules(data).map(x=>[x,x.loan?Budget.loanState(x.loan).dueDate:next(x,month+'-01')])
     .sort((a,b)=>(a[1]||'z').localeCompare(b[1]||'z')).map(([x,d])=>billRow(x,d)).join('') || emptyState(true);
 }
 
@@ -218,17 +220,17 @@ function list(s) {
 function render() {
   const s = summary(data,month);
   $('#nav').innerHTML = Object.entries(navItems).map(([k,[i,label]])=>
-    `<a href="#${k}" ${page===k?'aria-current="page"':''}>${icon(i)}${label}</a>`).join('');
+    `<a href="#${k}" ${(page==='people'?'loans':page)===k?'aria-current="page"':''}>${icon(i)}${label}</a>`).join('');
   $('#actions').innerHTML = (demo?action('salary','<span>Sample data</span> Set up budget '+icon('arrow-right',15),'setup'):
     action('salary',icon('wallet',17)+' Salary','salaryBtn')) + square('settings','settings','Settings');
-  const title = {overview:'Monthly overview',income:'Income',expenses:'Expenses',recurring:'Recurring bills',chitti:'Chitti',loans:'Loans'}[page];
+  const title = {overview:'Monthly overview',income:'Income',expenses:'Expenses',recurring:'Recurring bills',chitti:'Chitti',loans:'Loans',people:'Loans'}[page];
   const [cmd,label] = {income:['newIncome','Add income'],recurring:['newBill','Add bill'],
-    chitti:['newPlan','Add chitti'],loans:['newLoan','Add loan']}[page] || ['new','Add expense'];
-  const views={overview,income:incomePage,expenses:list,recurring:list,chitti:Chitti.page,loans:Loans.page};
+    chitti:['newPlan','Add chitti'],loans:['newLoan','Add loan'],people:['newPerson','Add transfer']}[page] || ['new','Add expense'];
+  const views={overview,income:incomePage,expenses:list,recurring:list,chitti:Chitti.page,loans:Loans.page,people:People.page};
   document.title = 'Spendwise · '+title;
   $('#main').innerHTML = `${blocked?'<p class="warning">Browser storage is unavailable or unreadable. Saving is disabled to protect your data.</p>':''}
     <div class="toolbar"><h1>${title}</h1>
-      ${page==='loans'?'':monthPicker()}
+      ${page==='loans'||page==='people'?'':monthPicker()}
       ${page==='overview'?action('newIncome',icon('plus',20)+'Add income','secondary quickIncome'):''}
       ${action(cmd,icon('plus',20)+label,'primary')}</div>
     ${views[page](s)}
@@ -535,7 +537,7 @@ function settings() {
     <input hidden type="file" id="restore" accept=".json,application/json">
     <details><summary>How is the balance calculated?</summary>
     <p>Left to spend is your salary plus other income for the month, minus one-time expenses, payments made this month and unpaid bills due this month. An early or late payment counts only in its payment month. Avoid recording them again as expenses. Unused money doesn’t carry forward.</p>
-    <p>Flexible chittis count only when you pay. Monthly chittis reserve the standard installment. Loans reserve the next interest amount until you record the payment or renewal.</p>
+    <p>Monthly chittis and loan installments reserve money on their due dates. Annual interest is reserved for the next renewal. Flexible plans count only recorded payments. Savings suggestions never change your balance.</p>
     <p>The chart combines smaller categories under Other when there are more than six categories. Unpaid bills show the next unpaid date per schedule from the start of the selected month.</p></details>`);
   $('#restore').onchange = async e=>{
     const file=e.target.files[0];
@@ -543,7 +545,7 @@ function settings() {
     try {
       const backup=JSON.parse(await file.text());
       if (!valid(backup)) throw Error();
-      if(confirm(`Restore ${backup.items.length} entries, ${backup.chittis?.length || 0} chitti plans, ${backup.loans?.length || 0} loans and ${Object.keys(backup.salaries).length} salary records? This will replace the budget in this browser.`))
+      if(confirm(`Restore ${backup.items.length} entries, ${backup.chittis?.length || 0} chitti plans, ${backup.loans?.length || 0} loans, ${backup.people?.length || 0} personal transfers and ${Object.keys(backup.salaries).length} salary records? This will replace the budget in this browser.`))
         save(backup,'Backup restored');
     } catch { alert('Invalid Spendwise backup. No changes made.'); }
     e.target.value='';
@@ -553,7 +555,7 @@ function settings() {
 function navigate(){
   const route=location.hash.slice(1);
   allBills=route==='schedules';
-  page=allBills?'recurring':Object.hasOwn(navItems,route)?route:'overview';
+  page=allBills?'recurring':route==='people'||Object.hasOwn(navItems,route)?route:'overview';
   filter=query='';
   dialog.close();
   render();
@@ -567,7 +569,9 @@ document.addEventListener('click',event=>{
   const item=data.items.find(x=>x.id===id);
   const plan=data.chittis?.find(x=>x.id===id);
   const loan=data.loans?.find(x=>x.id===id);
-  if(loan || a==='newLoan') return Loans.handle(a,loan,button);
+  const person=data.people?.find(x=>x.id===id);
+  if(person || a==='newPerson') return People.handle(a,person,button);
+  if(loan || a==='newLoan'||a==='loanCalendar') return Loans.handle(a,loan,button);
   if(plan || a==='newPlan' || a==='openChitti') return Chitti.handle(a,plan,date,button);
   switch(a){
     case 'dashboard': location.hash='overview'; dialog.close(); return;

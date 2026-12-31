@@ -488,3 +488,52 @@ input[readonly]{color:var(--muted);background:var(--bg)}
   nav a{font-size:10.5px;padding:0}
   .chitCurrent{flex-wrap:wrap}
 }
+
+/* Loan schedules and personal lending */
+.toolbar:has([data-action=newPerson]) h1{width:auto}
+.loanTabs{display:flex;gap:24px;border-bottom:1px solid #dce4e9;margin:-6px 0 22px}
+.loanTabs a{padding:0 2px 12px;color:var(--muted);border-bottom:3px solid transparent}
+.loanTabs [aria-current]{border-color:var(--green);color:var(--green)}
+.loanChoices:has([data-type]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,620px)}
+.loanChoices [data-type]{justify-content:flex-start;height:52px}
+.loanChoices svg,.portfolio svg{color:var(--green)}
+.portfolio,.progressInfo,.calendarMonth>div{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.portfolio{margin:0 0 var(--gap);padding:0 14px;gap:20px}
+.portfolio b,.portfolio small,.guideAmount small{display:block}
+.portfolio b{font-size:16px}
+.portfolio small,.guideAmount small,.progressInfo,.loanNote,.annualGuide p{font-size:13px;color:var(--muted)}
+.lateText,.termInfo b.lateText{color:#b24224}
+.loanCard .principal{margin-bottom:12px}
+.loanCard progress{height:5px;margin-top:6px}
+.loanCard .planLinks{margin-top:auto;padding-top:15px}
+.loanCard .chitNumbers,.loanNote,.loanExtra{margin-bottom:18px}
+.loanExtra{align-self:flex-start}
+.loanNote{overflow-wrap:anywhere}
+.loanFields>*+*{margin-top:13px}
+.loanFields label{color:var(--ink)}
+form:has(#loanEstimate){gap:13px}
+form:has(#loanEstimate) select{padding-inline:8px;text-overflow:ellipsis}
+form:has(#loanEstimate) .pair:has(#termCount[hidden]){grid-template-columns:100%}
+form:has(#loanEstimate) .pair:has(#firstDate[hidden]){display:none}
+.calendarMonth>div{padding:10px;background:#f0f7f6;border-radius:8px;color:#135a51}
+.calendarMonth+.calendarMonth{margin-top:8px}
+.chitHistory .row small,.calendarMonth small{white-space:normal;overflow-wrap:anywhere}
+.annualGuide{grid-column:1/-1}
+.annualGuide .row{cursor:default}
+.guideAmount{text-align:right;color:var(--green)}
+@media(max-width:760px){
+  .portfolio{display:grid;grid-template-columns:repeat(3,auto);gap:12px;padding:0 2px}
+  .portfolio .secondary{grid-column:1/-1}
+  .portfolio small{font-size:11px}
+  .portfolio b{font-size:14px}
+  .loanChoices:has([data-type]){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .loanChoices [data-type]{font-size:13px;padding:6px 9px;text-align:left}
+  .loanChoices [data-type]:last-child{grid-column:1/-1;justify-content:center}
+  .annualGuide .row small{white-space:normal;font-size:12px}
+  .loanCard .planLinks button{font-size:12px}
+}
+@media(max-width:380px){
+  .loanChoices [data-type]{font-size:12px;padding:4px;gap:4px}
+  .loanChoices [data-type] svg{width:16px}
+  .annualGuide .badge{display:none}
+}

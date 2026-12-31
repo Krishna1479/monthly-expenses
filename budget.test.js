@@ -409,3 +409,105 @@ test('Invalid loan values and inconsistent histories are rejected',()=>{
     assert.ok(!valid({...empty(),loans:[{...loanExample(),...change}]}));
   }
 });
+
+const {calculateEMI,yearlySuggestions,personBalance}=require('./budget');
+function car(change={}) {
+  return {...loanExample(),mode:'installments',name:'Vehicle',type:'Car loan',rate:12,
+    firstDue:'2027-01-31',every:1,count:12,emi:null,...change};
+}
+test('Reducing-balance EMI, month ends, principal reconciliation and bank override',()=>{
+  const x=car();
+  assert.equal(calculateEMI(10000000,12,12),888488);
+  const s=loanState(x);
+  assert.equal(s.rows[0].interest,100000);
+  assert.equal(s.rows[1].date,'2027-02-28');
+  assert.equal(s.rows[2].date,'2027-03-31');
+  assert.equal(s.finish,'2027-12-31');
+  assert.equal(s.rows.reduce((n,r)=>n+r.principal,0),x.principal);
+  assert.equal(s.principal,x.principal);
+  const y=car({principal:1200000,rate:0,emi:101000});
+  const data={...empty(),loans:[y]};
+  assert.ok(valid(data));
+  assert.equal(summary(data,'2027-01').reserved,101000);
+  assert.equal(summary(data,'2027-12').reserved,89000);
+  assert.equal(summary(data,'2028-01').total,0);
+});
+test('Annual plan reserves the exact months and suggestions have no budget impact',()=>{
+  const x=car({firstDue:'2027-12-30',rate:0,principal:4800000,count:2,every:12});
+  const data={...empty(),loans:[x]};
+  const before=JSON.stringify(data);
+  assert.equal(yearlySuggestions(data,'2027-01')[0].monthly,200000);
+  assert.equal(yearlySuggestions(data,'2027-11')[0].months,2);
+  assert.deepEqual(yearlySuggestions(data,'2027-12'),[]);
+  assert.equal(summary(data,'2027-01').total,0);
+  assert.equal(summary(data,'2027-12').reserved,2400000);
+  assert.equal(summary(data,'2028-01').total,0);
+  assert.equal(summary(data,'2028-12').reserved,2400000);
+  assert.equal(summary(data,'2029-12').total,0);
+  assert.equal(JSON.stringify(data),before);
+  assert.equal(yearlySuggestions({...data,loans:[loanExample()]},'2026-12')[0].monthly,350000);
+});
+test('Existing balances, processing fee and early or late payments count once alongside recurring bills',()=>{
+  const x=car({original:20000000,tenure:24,setupFee:4500,feeDate:'2026-12-31'});
+  const data={...empty(),items:[{...bill}],loans:[x]};
+  const s=loanState(x);
+  const event=(i,date)=>({kind:'emi',slot:i,date,principal:s.rows[i].principal,interest:s.rows[i].interest,fee:0});
+  x.events.push(event(0,'2026-12-30'),event(1,'2027-03-01'));
+  assert.ok(valid(data));
+  assert.equal(summary(data,'2026-12').paid,892988);
+  assert.equal(summary(data,'2027-01').total,10000);
+  assert.equal(summary(data,'2027-02').reserved,10000);
+  assert.equal(summary(data,'2027-03').total,2*888488+10000);
+  assert.equal(summary(data,'2027-03').paid,888488);
+  assert.equal(summary(data,'2027-03').charges.find(r=>r.paid).item.entry,'1');
+  assert.equal(loanState(x).principal,x.principal-s.rows[0].principal-s.rows[1].principal);
+  assert.deepEqual(data.items,[bill]);
+  x.events.push(event(1,'2027-03-04'));
+  assert.equal(valid(data),false);
+});
+test('Extra principal shortens the term and saves interest, foreclosure removes future installments',()=>{
+  const x=car(),data={...empty(),loans:[x]};
+  const original=loanState(x);
+  x.events.push({kind:'part',date:'2027-01-01',principal:5000000,interest:0,fee:0});
+  const after=loanState(x);
+  assert.ok(after.futureInterest<original.futureInterest);
+  assert.ok(after.finish<original.finish);
+  assert.equal(after.emi,original.emi);
+  x.events.push({kind:'close',date:'2027-01-15',principal:5000000,interest:4000,fee:100});
+  assert.ok(valid(data));
+  assert.equal(summary(data,'2027-01').paid,10004100);
+  assert.equal(summary(data,'2027-01').reserved,0);
+  assert.equal(summary(data,'2027-02').total,0);
+  assert.equal(loanState(x).principal,0);
+});
+test('Quarterly, half-yearly, custom and flexible modes',()=>{
+  for(const every of [3,6,5,12]) {
+    const x=car({every,count:3});
+    const data={...empty(),loans:[x]};
+    assert.ok(valid(data));
+    for(let i=0;i<=3*every;i++) assert.equal(summary(data,shift(x.firstDue,i)).reserved>0,i%every===0&&i<3*every);
+  }
+  const x={...loanExample(),mode:'flexible',firstDue:null};
+  const data={...empty(),loans:[x]};
+  x.events.push({kind:'part',date:'2027-02-02',principal:600,interest:20,fee:0});
+  assert.ok(valid(data));
+  assert.equal(summary(data,'2027-01').total,0);
+  assert.equal(summary(data,'2027-02').paid,620);
+  assert.deepEqual(billSchedules(data),[]);
+});
+test('Friends & family balances, opt-out, repayment dates and backup consistency',()=>{
+  const p={id:'a',direction:'lent',name:'Example',amount:90000,date:'2027-01-01',due:'2027-04-01',include:true,note:'',payments:[]};
+  const q={...p,id:'b',direction:'borrowed',amount:40000,include:false,payments:[]};
+  const data={...empty(),people:[p,q]};
+  p.payments.push({amount:30000,date:'2027-02-28',include:true});
+  q.payments.push({amount:40000,date:'2027-03-01',include:true});
+  assert.equal(personBalance(p),60000);
+  assert.equal(personBalance(q),0);
+  assert.equal(summary(data,'2027-01').left,-90000);
+  assert.equal(summary(data,'2027-02').otherIncome,30000);
+  assert.equal(summary(data,'2027-03').total,40000);
+  assert.equal(summary(data,'2027-04').total,0);
+  assert.ok(valid(JSON.parse(JSON.stringify(data))));
+  q.payments[0].amount+=1;
+  assert.equal(valid(data),false);
+});
