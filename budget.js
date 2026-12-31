@@ -5,6 +5,7 @@ const Budget = (() => {
     'House rent': ['house', '#128d7d'],
     Housing: ['house', '#4296b0'],
     'EMIs & loans': ['landmark', '#6488e9'],
+    Chitti: ['piggy-bank', '#208879'],
     'Food & dining': ['utensils', '#f5a34a'],
     Shopping: ['shopping-bag', '#a385e9'],
     Transport: ['car', '#f37d79'],
@@ -93,22 +94,59 @@ const Budget = (() => {
     while(item.excluded?.includes(target)) target=shift(target,item.every*direction);
     return monthOK(target) ? due(item,target) : null;
   }
+  // Chitti plans are stored once. Derive their budget entries so changes to
+  // an installment or payout never leave a second entry behind.
+  function chittiBill(plan) {
+    const paid=Object.keys(plan.payments);
+    return {id:plan.id,name:plan.name,category:'Chitti',plan,amount:plan.amount,
+      date:plan.date,every:1,termMonths:plan.months,end:termEnd(plan.date,plan.months),
+      paid,paidOn:Object.fromEntries(paid.map(m=>[m,plan.payments[m].date]))};
+  }
+  function billSchedules(data) {
+    return [...data.items.filter(x=>x.kind!=='income' && x.every),...(data.chittis || []).map(chittiBill)];
+  }
+  function chittiStats(plan) {
+    const payments=Object.values(plan.payments);
+    const installments=sum(payments);
+    const fees=payments.reduce((n,x)=>n+x.fee,0);
+    const paid=installments+fees;
+    const count=payments.length;
+    const remaining=plan.months-count;
+    const savings=plan.amount*count-paid;
+    const result=!remaining && plan.payout ? plan.payout.amount-paid : null;
+    return {count,remaining,paid,fees,savings,result,standard:plan.amount*plan.months,
+      pool:plan.amount*plan.members,atFullRate:paid+plan.amount*remaining};
+  }
+  // Discount the payout and each payment to the first transaction date.
+  // Using ISO days in UTC keeps the intervals independent of daylight saving.
+  function compareChitti(plan,rate) {
+    const payments=Object.values(plan.payments);
+    if (!plan.payout || payments.length!==plan.months || !Number.isFinite(rate) || rate<0) return null;
+    const first=payments.reduce((d,p)=>p.date<d?p.date:d,plan.payout.date);
+    const factor=date=>(1+rate/100)**((Date.parse(first)-Date.parse(date))/(365*86400000));
+    const cost=payments.reduce((sum,p)=>sum+(p.amount+p.fee)*factor(p.date),0);
+    return {first,difference:Math.round(plan.payout.amount*factor(plan.payout.date)-cost)};
+  }
+  function forInstallment(item,m) {
+    const payment=item.plan?.payments[m];
+    return payment ? {...item,amount:payment.amount+payment.fee} : item;
+  }
   // Each installment uses exactly one month's budget, even for early or
   // late payments. Keep its due date so the row opens the right installment.
-  function chargesIn(data,m) {
+  function chargesIn(records,m) {
     const charges=[];
-    for (const item of data.items) {
+    for (const item of records) {
       if (item.kind==='income') continue;
       const dueDate=due(item,m);
       if (dueDate) {
         const paidOn=item.every ? paymentDate(item,m) : dueDate;
         if (!paidOn || paidOn.startsWith(m)) {
-          charges.push({item,dueDate,date:paidOn || dueDate,paid:!!paidOn});
+          charges.push({item:forInstallment(item,m),dueDate,date:paidOn || dueDate,paid:!!paidOn});
         }
       }
       for (const [key,date] of Object.entries(item.paidOn || {})) {
         if (key!==m && date.startsWith(m)) {
-          charges.push({item,dueDate:due(item,key),date,paid:true});
+          charges.push({item:forInstallment(item,key),dueDate:due(item,key),date,paid:true});
         }
       }
     }
@@ -117,14 +155,21 @@ const Budget = (() => {
   function summary(data, m) {
     const effective = Object.keys(data.salaries).filter(k => k <= m).sort().at(-1);
     const salary = data.salaries[effective] ?? 0;
-    const scheduled = data.items.filter(item => due(item,m));
+    const records=[...data.items];
+    for(const plan of data.chittis || []) {
+      records.push(chittiBill(plan));
+      if(plan.payout) records.push({kind:'income',plan,id:plan.id,name:plan.name+' · Chitti payout',
+        date:plan.payout.date,amount:plan.payout.amount,every:0,end:''});
+    }
+    const scheduled = records.filter(item => due(item,m));
     const sources = scheduled.filter(x=>x.kind==='income')
       .sort((a,b)=>due(b,m).localeCompare(due(a,m)));
     const otherIncome = sum(sources);
     const income = salary + otherIncome;
     // Entries from the original tracker have no kind and are all expenses.
-    const bills = scheduled.filter(x=>x.kind!=='income' && x.every).sort((a,b) => due(a,m).localeCompare(due(b,m)));
-    const charges = chargesIn(data,m);
+    const bills = scheduled.filter(x=>x.kind!=='income' && x.every).map(x=>forInstallment(x,m))
+      .sort((a,b) => due(a,m).localeCompare(due(b,m)));
+    const charges = chargesIn(records,m);
     const entries = charges.map(x=>x.item);
     const daily = entries.filter(x => !x.every);
     const reserved = sum(bills.filter(x=>!x.paid.includes(m)));
@@ -170,13 +215,30 @@ const Budget = (() => {
   const monthOK = m => typeof m === 'string' && /^(19|20|21)\d\d-(0[1-9]|1[012])$/.test(m);
   const dateOK = d => typeof d === 'string' && d.length === 10 && monthOK(d.slice(0,7)) && iso(local(d)) === d;
   const amountOK = n => Number.isSafeInteger(n) && n>=0 && n<=99999999999;
+  function validPlan(plan) {
+    return typeof plan.name==='string' && plan.name.trim() && plan.name.length<=80
+      && amountOK(plan.amount) && plan.amount>0 && dateOK(plan.date)
+      && Number.isInteger(plan.members) && plan.members>=2 && plan.members<=10000
+      && Number.isInteger(plan.months) && plan.months>=1 && plan.months<=1200
+      && termEnd(plan.date,plan.months)
+      && plan.payments && typeof plan.payments==='object' && !Array.isArray(plan.payments)
+      && Object.entries(plan.payments).every(([m,p])=>monthOK(m)
+        && index(m)>=index(plan.date) && index(m)<index(plan.date)+plan.months
+        && p && dateOK(p.date) && amountOK(p.amount) && amountOK(p.fee))
+      && (plan.payout===null || (plan.payout && dateOK(plan.payout.date) && amountOK(plan.payout.amount)));
+  }
   function valid(data) {
     if (data?.version !== 1 || !data.salaries || typeof data.salaries !== 'object'
         || Array.isArray(data.salaries) || !Array.isArray(data.items)) return false;
     const ids = new Set();
+    if (data.chittis!==undefined && (!Array.isArray(data.chittis) || !data.chittis.every(plan=>{
+      if(!plan || typeof plan.id!=='string' || !/^[\w-]{1,64}$/.test(plan.id) || ids.has(plan.id)) return false;
+      ids.add(plan.id);
+      return validPlan(plan);
+    }))) return false;
     return Object.entries(data.salaries).every(([m,s]) => monthOK(m) && amountOK(s)) &&
       data.items.every(x => {
-        if (!x || typeof x.id !== 'string' || !/^[\w-]{1,64}$/.test(x.id) || ids.has(x.id)) return false;
+        if (!x || x.plan!==undefined || typeof x.id !== 'string' || !/^[\w-]{1,64}$/.test(x.id) || ids.has(x.id)) return false;
         ids.add(x.id);
         return typeof x.name === 'string' && x.name.trim() && x.name.length<=80
           && amountOK(x.amount) && x.amount>0
@@ -192,6 +254,7 @@ const Budget = (() => {
             && Object.entries(x.paidOn).every(([m,d])=>x.every && x.paid.includes(m) && due(x,m) && dateOK(d))));
       });
   }
-  return {categories,iso,local,shift,dayIn,sum,empty,due,next,adjacent,paymentDate,setPayment,removeInstallment,termEnd,installmentNumber,summary,sample,valid,monthOK};
+  return {categories,iso,local,shift,dayIn,sum,empty,due,next,adjacent,paymentDate,setPayment,removeInstallment,termEnd,installmentNumber,summary,sample,valid,monthOK,
+    chittiBill,chittiStats,billSchedules,compareChitti};
 })();
 if (typeof module !== 'undefined') module.exports = Budget;

@@ -364,3 +364,86 @@ form:has(#termFields:not([hidden])){gap:13px}
   .billActions{gap:8px}
   .billActions .confirmDelete,.billActions .danger{padding:0 10px;font-size:13px}
 }
+
+/* Chitti plans */
+nav{gap:clamp(8px,1.55vw,23px)}
+.chitStart{display:grid;justify-items:center;gap:18px;text-align:center;padding:55px 18px}
+.chitStart .badge{width:64px;height:64px;border-radius:19px}
+.chitStart h2{font-size:24px}
+.chitStart p{max-width:435px}
+.chitPresets{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:min(100%,490px);margin-top:6px}
+.chitPresets button{background:#f2f9f7;border:1px solid #cfe6e0;padding:12px 4px;border-radius:10px;color:#14635d}
+.chitPresets button:hover{background:#dff5ef}
+.chitStart .chitCaption{margin-top:10px;font-size:13px}
+.chitTotals,.chitNumbers,.chitGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+.chitTotals{grid-template-columns:repeat(4,minmax(0,1fr));background:linear-gradient(115deg,#0c3539,#115b53);color:white;margin-bottom:var(--gap);border:none}
+.chitTotals>div+div{padding-left:12%;border-left:1px solid #ffffff32}
+.chitTotals strong,.chitNumbers strong,.chitCurrent strong{display:block;overflow-wrap:anywhere;font-size:21px;letter-spacing:-.5px;font-weight:700;margin-top:4px}
+.chitTotals strong{font-size:25px}
+.chitTotals small,.chitNumbers small,.chitCurrent small{display:block;color:var(--muted);font-size:13px;letter-spacing:0;font-weight:500}
+.chitTotals small{color:#cce7e1}
+.chitCard{display:flex;flex-direction:column}
+.chitName,.termInfo,.chitCurrent,.chitPayout{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.chitName{justify-content:flex-start;min-width:0;overflow-wrap:anywhere}
+.chitName h2{font-size:19px}
+.chitName p{font-size:13px;margin-top:2px}
+.chitCard .link{flex-shrink:0}
+.termInfo{margin-top:22px;font-size:13px;color:var(--muted)}
+.termInfo b{color:var(--green)}
+.chitCard progress{appearance:none;border:none;height:7px;width:100%;border-radius:9px;overflow:hidden;background:#ebf1f2;color:#159a83;margin:10px 0 18px}
+.chitCard progress::-webkit-progress-bar{background:#ebf1f2}
+.chitCard progress::-webkit-progress-value{background:#159a83;border-radius:9px}
+.chitCard progress::-moz-progress-bar{background:#159a83}
+.chitCurrent{padding:14px 16px;background:#f0f8f6;border-radius:12px;margin-bottom:20px}
+.chitCurrent strong{line-height:1.2;color:#115950}
+.chitCurrent strong small{display:inline;font-size:11px}
+.chitCurrent button{flex:none;font-size:13px;height:40px}
+.chitNumbers{gap:17px 10px}
+.chitNumbers strong{font-size:19px;margin-top:2px}
+.chitPayout{border-top:1px solid var(--line);margin:19px 0 12px;padding-top:16px;font-size:13px}
+.chitResult,.chitResult p{color:var(--muted);font-size:13px;line-height:1.55}
+.chitResult b{color:var(--green);display:block;margin-bottom:4px;font-size:16px}
+.chitResult.loss b{color:#b5372e}
+.chitCard .allMonths{align-self:flex-start;margin-top:auto;padding-top:18px}
+.chitHelp{padding:20px 0}
+.chitHistory{max-height:48dvh;overflow:auto}
+.chitMonth{display:grid;grid-template-columns:1.1fr 1fr 1fr 18px;gap:6px;font-size:13px;min-height:60px;padding:9px 5px;overflow-wrap:anywhere}
+.chitMonth>span:nth-child(2),.chitMonth>span:nth-child(3){text-align:right}
+.chitMonth .label small{font-size:11px}
+.chitMonth.chosen{background:#f0f8f6}
+.chitHistory>div{position:sticky;top:0;background:white;min-height:0;color:var(--muted);font-size:12px}
+@media(min-width:761px) and (max-width:1130px){
+  nav{gap:9px}
+  nav a{font-size:13px;gap:5px}
+  .chitCard{padding:18px}
+}
+@media(min-width:761px) and (max-width:850px){
+  nav{gap:5px}
+  nav a{padding:0 2px;font-size:12px}
+  header .wrap{gap:9px}
+}
+@media(max-width:760px){
+  nav{gap:1px}
+  nav a{padding:0 2px}
+  .chitGrid{grid-template-columns:100%}
+  .chitTotals{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .chitTotals>div:nth-child(3){padding-left:0;border-left:0}
+  .chitTotals strong{font-size:20px}
+  .chitTotals small,.chitNumbers small,.chitName p,.termInfo{font-size:12px}
+  .chitStart{padding:36px 16px}
+  .chitPresets{grid-template-columns:1fr 1fr}
+  .chitCurrent{padding:12px}
+  .chitCurrent button{padding:0 10px}
+}
+@media(max-width:390px){
+  nav a{font-size:12px;padding:0 1px}
+  .chitMonth{font-size:12px}
+}
+@media(max-width:349px){
+  nav a{font-size:11px}
+  .chitCurrent strong,.chitTotals strong,.chitNumbers strong{font-size:16px}
+  .chitCurrent button{font-size:12px;padding:0 6px}
+  .chitPayout{flex-wrap:wrap}
+}
+
+.chitResult .link{margin-top:8px}

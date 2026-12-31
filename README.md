@@ -19,6 +19,15 @@ To remove a mistaken bill, open **Bill details → Delete**. The date option rem
 
 **Salary** changes take effect in the chosen month and continue until the next change. Editing a recurring schedule affects all its occurrences. To change an amount without revising history, end the old schedule and add a new one.
 
+## Chitti
+
+Add a separate plan for each group in **Chitti → Add chitti**. Enter the standard monthly amount before discounts, number of months, member count and first due date. The group pool assumes one standard installment per member. The payment schedule uses the number of months independently.
+
+- **Log payment** records the actual discounted installment, any additional fees paid separately and the date paid. Use **View all months** to enter earlier payments or correct an installment. A recorded payment replaces the standard reserve for that installment. Removing the payment reinstates the reserve.
+- **Record payout** adds the net payout to Other income on the date received. Keep logging contributions after an early payout. Avoid entering these payments or payouts a second time as bills or income. If your payout was already reduced by fees, do not record those fees again.
+- **Installment savings** compares payments including extra fees with the standard amount for only the installments recorded. The final gain or loss appears once all payments and the payout are entered. It equals net payout minus total contributions and extra fees. The percentage uses the total paid as the denominator.
+- **Compare with an annual rate** discounts the recorded cash flows to the first transaction date, using the effective annual rate you enter and a 365-day year. A positive difference means the chitti came out ahead of that rate. This comparison excludes unrecorded costs, tax and default risk.
+
 ## Storage and backups
 
 The site uses localStorage. Records are local to a particular browser profile and web origin. The code does not send financial data to a server. There is no login, cloud sync or encryption. Anyone with access to this browser profile, and scripts running on the same origin, may be able to read entries. Other GitHub Pages projects on the same hostname share that origin. Use a trusted device and origin.

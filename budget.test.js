@@ -210,3 +210,95 @@ test('Removing an early paid installment clears its payment without changing the
   assert.deepEqual(emi.paidOn,{});
   assert.ok(valid(data));
 });
+
+const {chittiStats,chittiBill,billSchedules}=require('./budget');
+function group(id='first',amount=100000){
+  return {id,name:'Group',amount,members:4,date:'2027-01-31',months:3,payments:{},payout:null};
+}
+test('Two chittis reserve separately, replace estimates with actuals and end on time',()=>{
+  const one=group(),two=group('second',300000);
+  const data={...empty(),chittis:[one,two]};
+  assert.ok(valid(data));
+  assert.equal(summary(data,'2027-01').reserved,400000);
+  one.payments['2027-01']={amount:81000,fee:1000,date:'2027-01-30'};
+  const s=summary(data,'2027-01');
+  assert.equal(s.total,382000);
+  assert.equal(s.fixed,s.total);
+  assert.equal(s.reserved,300000);
+  assert.equal(s.paid,82000);
+  assert.equal(s.scheduledTotal,s.total);
+  assert.deepEqual(s.groups,[{name:'Chitti',amount:382000}]);
+  assert.equal(summary(data,'2027-04').total,0);
+  assert.equal(billSchedules(data).length,2);
+  assert.equal(next(chittiBill(one),'2027-01-01'),'2027-02-28');
+  assert.equal(chittiStats(one).savings,18000);
+  assert.equal(chittiStats(one).pool,400000);
+  assert.equal(chittiStats(one).standard,300000);
+  assert.equal(chittiStats(one).result,null);
+  assert.deepEqual(summary(JSON.parse(JSON.stringify(data)),'2027-01'),s);
+});
+test('Net payout is received once and the final result waits for all installments',()=>{
+  const plan=group();
+  const data={...empty(),chittis:[plan]};
+  plan.payout={date:'2027-01-15',amount:250000};
+  assert.equal(summary(data,'2027-01').otherIncome,250000);
+  assert.equal(summary(data,'2027-02').otherIncome,0);
+  assert.equal(summary(data,'2027-03').reserved,100000);
+  assert.equal(chittiStats(plan).result,null);
+  for(const m of ['2027-01','2027-02','2027-03']) plan.payments[m]={date:m+'-20',amount:90000,fee:100};
+  assert.ok(valid(data));
+  const stats=chittiStats(plan);
+  assert.equal(stats.paid,270300);
+  assert.equal(stats.fees,300);
+  assert.equal(stats.savings,29700);
+  assert.equal(stats.result,-20300);
+  plan.payout.amount=270300;
+  assert.equal(chittiStats(plan).result,0);
+  plan.payout.amount=290000;
+  assert.equal(chittiStats(plan).result,19700);
+  plan.payout=null;
+  assert.equal(chittiStats(plan).result,null);
+  assert.equal(summary(data,'2027-01').income,0);
+});
+test('Payments made in the same month retain the right installment amount',()=>{
+  const plan=group();
+  const data={...empty(),chittis:[plan]};
+  plan.payments['2027-01']={date:'2027-02-01',amount:70001,fee:0};
+  plan.payments['2027-02']={date:'2027-02-26',amount:80009,fee:2000};
+  assert.equal(summary(data,'2027-01').total,0);
+  const feb=summary(data,'2027-02');
+  assert.equal(feb.paid,152010);
+  assert.equal(feb.total,152010);
+  assert.equal(feb.charges[1].dueDate,'2027-01-31');
+  assert.equal(feb.charges[1].item.amount,70001);
+  assert.equal(summary(data,'2027-03').total,100000);
+  plan.payments['2027-03']={date:'2027-03-01',amount:0,fee:0};
+  assert.equal(summary(data,'2027-03').total,0);
+  assert.ok(valid(data));
+});
+test('Chitti import validation rejects invalid terms, dates and amounts',()=>{
+  const data={...empty(),chittis:[group()]};
+  assert.ok(!valid({...data,chittis:[group(),group()]}));
+  assert.ok(!valid({...data,chittis:null}));
+  for (const bad of [{months:0},{months:2.2},{amount:-1},{members:1},{id:'<bad>'},
+    {payments:{'2027-04':{amount:1,date:'2027-04-01',fee:0}}},
+    {payments:{'2027-01':{amount:1,date:'2027-01-01',fee:-10}}},
+    {payout:{amount:123,date:'2027-02-29'}}]){
+    assert.ok(!valid({...data,chittis:[{...group(),...bad}]}));
+  }
+});
+
+test('Annual comparison accounts for the timing of an early or late payout',()=>{
+  const {compareChitti}=require('./budget');
+  const plan={...group(),months:1,date:'2026-01-01'};
+  assert.equal(compareChitti(plan,10),null);
+  plan.payments['2026-01']={amount:99000,fee:1000,date:'2026-01-01'};
+  plan.payout={amount:110000,date:'2027-01-01'};
+  assert.equal(compareChitti(plan,0).difference,10000);
+  assert.equal(compareChitti(plan,10).difference,0);
+  assert.ok(compareChitti(plan,12).difference<0);
+  plan.payout={amount:95000,date:'2025-01-01'};
+  assert.equal(chittiStats(plan).result,-5000);
+  assert.equal(compareChitti(plan,10).difference,4091);
+  assert.equal(compareChitti(plan,-5),null);
+});

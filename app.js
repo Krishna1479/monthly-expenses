@@ -39,7 +39,7 @@ const link = (href,label='View all') => `<a href="#${href}" class="link">${label
 const warning = () => demo ? '<p class="hint">Saving starts your own budget and clears the sample entries.</p>' : '';
 const options = (choices, value) => Object.entries(choices).map(([k,v])=>`<option value="${escapeHTML(k)}" ${k===String(value)?'selected':''}>${escapeHTML(v)}</option>`).join('');
 const categoryNames = Object.fromEntries(Object.keys(categories).map(k=>[k,k]));
-const navItems = {overview:['layout-dashboard','Overview'],income:['banknote','Income'],expenses:['receipt-text','Expenses'],recurring:['repeat-2','Recurring']};
+const navItems = {overview:['layout-dashboard','Overview'],income:['banknote','Income'],expenses:['receipt-text','Expenses'],recurring:['repeat-2','Recurring'],chitti:['piggy-bank','Chitti']};
 
 function notify(message,undo) {
   const el = $('#toast');
@@ -148,7 +148,7 @@ function expenseRow({item,dueDate,date,paid}) {
 function incomePage(s) {
   const salary = action('salary',`<span class="badge" style="--tint:#128d7d">${icon('wallet',20)}</span>
     <span class="label">Take-home salary<small>Monthly</small></span><b>${money(s.salary)}</b>${icon('pencil',16)}`,'row');
-  const sources = s.sources.map(item=>action('edit',`<span class="badge" style="--tint:#128d7d">${icon('banknote',20)}</span>
+  const sources = s.sources.map(item=>action(item.plan?'payout':'edit',`<span class="badge" style="--tint:#128d7d">${icon('banknote',20)}</span>
     <span class="label">${escapeHTML(item.name)}<small>${item.every?rhythm(item.every):'One time'} · ${fmt(due(item,month))}</small></span>
     <b>${money(item.amount)}</b>${icon('pencil',16)}`,'row',`data-id="${item.id}"`)).join('');
   return `<section class="list full incomeList">
@@ -181,7 +181,7 @@ function emptyState(bills) {
 
 function overview(s) {
   const from = month+'-01';
-  const upcoming = data.items.filter(x=>x.kind!=='income').map(x=>[x,next(x,from)]).filter(([,d])=>d)
+  const upcoming = Budget.billSchedules(data).map(x=>[x,next(x,from)]).filter(([,d])=>d)
     .sort((a,b)=>a[1].localeCompare(b[1])).slice(0,5);
   const overdue = s.bills.filter(x=>due(x,month)<today && !x.paid.includes(month));
   return `<div class="grid">
@@ -198,7 +198,7 @@ function listRows(s) {
   if (page==='expenses') return s.charges.filter(({item:x}) => (!filter || filter===x.category)
     && (x.name+' '+x.category).toLowerCase().includes(query.trim().toLowerCase())).map(expenseRow).join('') || emptyState(false);
   if (!allBills) return s.bills.map(x=>billRow(x,due(x,month))).join('') || emptyState(true);
-  return data.items.filter(x=>x.every && x.kind!=='income').map(x=>[x,next(x,month+'-01')])
+  return Budget.billSchedules(data).map(x=>[x,next(x,month+'-01')])
     .sort((a,b)=>(a[1]||'z').localeCompare(b[1]||'z')).map(([x,d])=>billRow(x,d)).join('') || emptyState(true);
 }
 
@@ -221,15 +221,15 @@ function render() {
   $('#actions').innerHTML = (demo?action('salary','<span>Sample data</span> Set up budget '+icon('arrow-right',15),'setup'):
     action('salary',icon('wallet',17)+' Salary','salaryBtn')) + square('settings','settings','Settings');
   const recurring = page==='recurring';
-  const title = {overview:'Monthly overview',income:'Income',expenses:'Expenses',recurring:'Recurring bills'}[page];
+  const title = {overview:'Monthly overview',income:'Income',expenses:'Expenses',recurring:'Recurring bills',chitti:'Chitti'}[page];
   const addIncome = action('newIncome',icon('plus',20)+'Add income',page==='income'?'primary':'secondary quickIncome');
   document.title = 'Spendwise · '+title;
   $('#main').innerHTML = `${blocked?'<p class="warning">Browser storage is unavailable or unreadable. Saving is disabled to protect your data.</p>':''}
     <div class="toolbar"><h1>${title}</h1>
       ${monthPicker()}
       ${page==='overview'?addIncome:''}
-      ${page==='income'?addIncome:action(recurring?'newBill':'new',icon('plus',20)+(recurring?'Add bill':'Add expense'),'primary')}</div>
-    ${page==='overview'?overview(s):page==='income'?incomePage(s):list(s)}
+      ${page==='income'?addIncome:page==='chitti'?action('newPlan',icon('plus',20)+'Add chitti','primary'):action(recurring?'newBill':'new',icon('plus',20)+(recurring?'Add bill':'Add expense'),'primary')}</div>
+    ${page==='overview'?overview(s):page==='income'?incomePage(s):page==='chitti'?Chitti.page(s):list(s)}
     <footer>${icon('lock-keyhole',14)} ${demo?'Sample data · Set up your budget to start tracking':'Saved in this browser only'} ${action('settings','Backup & restore','link')}</footer>`;
   if(page==='expenses') {
     $('#search').oninput = e => {query=e.target.value; $('#rows').innerHTML=listRows(s);};
@@ -286,7 +286,7 @@ function entryForm(item=null, recurring=false, income=item?.kind==='income', ins
   const duration=term ? (presets.includes(term)?term:'custom') : 'open';
   const label = income?'other income':every?'bill':'expense';
   modal(item?(demo?'Use sample '+label:'Edit '+label):'Add '+label,`
-    ${!item && !income?action('rent',icon('house',16)+' House rent','rentPreset'):''}
+    ${!item && !income?`<div class="formActions">${action('rent',icon('house',16)+' House rent','rentPreset')}${action('openChitti',icon('piggy-bank',16)+' Chitti','rentPreset')}</div>`:''}
     <label>${income?'Source of income':'Name'}<input name="title" maxlength="80" placeholder="${income?'e.g. Rent contribution':every?'e.g. Car EMI':'e.g. Groceries'}" required pattern=".*\\S.*" value="${escapeHTML(item?.name||'')}"></label>
     <div class="${income?'':'pair'}">
       ${amountField(item?.amount)}
@@ -392,6 +392,11 @@ function entryForm(item=null, recurring=false, income=item?.kind==='income', ins
   if(!income) {
     fields.duration.onchange=fields.months.oninput=refresh;
     fields.category.onchange=()=>{
+      if(fields.category.value==='Chitti') {
+        fields.category.value=item?.category || (every?'EMIs & loans':'Food & dining');
+        if(confirm('Open the Chitti tab to track monthly contributions? Unsaved changes in this form will be lost.')) location.hash='chitti';
+        return;
+      }
       if(!item && fields.category.value==='House rent') return presetRent();
       if(fields.category.value==='EMIs & loans' && fields.cycle.value==='0') fields.cycle.value='1';
       refresh();
@@ -535,7 +540,7 @@ function settings() {
     try {
       const backup=JSON.parse(await file.text());
       if (!valid(backup)) throw Error();
-      if(confirm(`Restore ${backup.items.length} entries and ${Object.keys(backup.salaries).length} salary records? This will replace the budget in this browser.`))
+      if(confirm(`Restore ${backup.items.length} entries, ${backup.chittis?.length || 0} chitti plans and ${Object.keys(backup.salaries).length} salary records? This will replace the budget in this browser.`))
         save(backup,'Backup restored');
     } catch { alert('Invalid Spendwise backup. No changes made.'); }
     e.target.value='';
@@ -557,6 +562,8 @@ document.addEventListener('click',event=>{
   if (!button) return;
   const {action:a,id,date} = button.dataset;
   const item=data.items.find(x=>x.id===id);
+  const plan=data.chittis?.find(x=>x.id===id);
+  if(plan || a==='newPlan' || a==='openChitti') return Chitti.handle(a,plan,date,button);
   switch(a){
     case 'dashboard': location.hash='overview'; dialog.close(); return;
     case 'pay': case 'unpay': return;
