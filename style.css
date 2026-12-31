@@ -49,14 +49,15 @@ section{background:white;border-radius:19px;border:1px solid #e4e9ee;box-shadow:
 .bar div{height:100%;border-radius:inherit;background:#76e2b5}
 .stats{margin-top:auto;align-items:stretch}
 .stat{display:block;flex:1;min-width:0;text-align:left}
-.stat+.stat{border-left:1px solid #ffffff30;padding-left:5%}
+.stat:first-child{flex:.94}
+.stat+.stat{border-left:1px solid #ffffff30;padding-left:3.5%}
 .stat span,.stat strong{gap:7px;line-height:1.3}
-.stat span{color:#c9dcdd;font-size:13.5px;font-weight:500}
+.stat span{color:#c9dcdd;font-size:13px;font-weight:500}
 .stat span svg{color:#7aebbc}
-.stat:nth-child(2) svg{color:#ffcb87}
-.stat:nth-child(3) svg{color:#bbafff}
+.stat:nth-child(3) svg{color:#ffcb87}
+.stat:nth-child(4) svg{color:#bbafff}
 .stat strong{font-size:21px;letter-spacing:-.5px;margin-top:7px;font-weight:650;overflow-wrap:anywhere}
-.stat strong svg{color:#acbfbe}
+.stat:first-child span svg:last-child{color:#acbfbe}
 .stat:hover strong{color:#93f3d5}
 .breakdown{display:flex;flex-direction:column}
 .chart{justify-content:space-between;flex:1;gap:7%;margin-top:15px}
@@ -217,7 +218,7 @@ details p,.history{margin-top:12px}
   .pill{font-size:11px;padding:4px 9px}
   .bar{margin:18px 0;height:6px}
   .stat span{font-size:11.5px}
-  .stat span svg,.stat strong svg{display:none}
+  .stat span svg{display:none}
   .stat strong{font-size:17px;margin-top:5px}
   .chart{gap:5%}
   .legend{gap:9px}
@@ -279,4 +280,44 @@ details p,.history{margin-top:12px}
   .amount.long{font-size:clamp(23px,6.2vw,30px)}
   .stats.long strong{font-size:clamp(11px,3.2vw,15px)}
   .donut.long b{font-size:clamp(10px,2.75vw,13px)}
+}
+
+.quickIncome{color:var(--green)}
+.rentPreset{justify-self:start;color:var(--green);background:#e3f6ef;border-radius:8px;padding:8px 13px;font-size:13px}
+.rentPreset:hover{background:#c6f0df}
+.incomeList{padding-bottom:24px}
+.incomeList h3{border-top:1px solid var(--line);margin:10px 0;padding-top:20px}
+.incomeList .row b{color:var(--green)}
+.incomeList .sectionHead{margin-bottom:6px}
+@media(max-width:1150px){
+  .stat span svg{display:none}
+}
+@media(max-width:990px){
+  .quickIncome{display:none}
+  nav{gap:10px}
+  .stat span{font-size:11px}
+  .stat strong{font-size:16px}
+  .setup{flex-direction:column;gap:1px}
+  .setup span{padding:0;margin:0;border:0}
+  .setup svg,nav svg{display:none}
+}
+@media(max-width:850px) and (min-width:761px){
+  .stat+.stat{padding-left:1.5%}
+  .stat span{font-size:12px}
+}
+@media(max-width:760px){
+  .setup{align-items:end}
+  .stat span{font-size:12px}
+  .stat strong{font-size:18px}
+  .stat+.stat{padding-left:3%}
+}
+@media(max-width:520px){nav{gap:0}}
+@media(max-width:520px),(min-width:761px) and (max-width:935px){
+  .stats{display:grid;grid-template-columns:1fr 1fr;row-gap:15px}
+  .stat:nth-child(3){border:none;padding:0}
+  .stat:nth-child(even){padding-left:12%}
+  .stat span svg{display:block;width:14px}
+  .stat span{gap:6px}
+  .stat strong,.stats.long strong{font-size:16px;margin-top:4px}
+  .hero{background-size:110% 78%;background-position:66% top}
 }

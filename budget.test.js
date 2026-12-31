@@ -45,3 +45,35 @@ test('Sample and backup validation, category amounts add up',()=>{
     assert.ok(!valid({...data,items:[{...bill,...value}]}));
   }
 });
+
+test('Rent contributions increase income, only full rent enters spending',()=>{
+  const data=empty();
+  data.salaries={'2026-01':5000000};
+  const rent={...bill,id:'rent',name:'Home',category:'House rent',amount:1200000,date:'2026-01-01'};
+  const transfer={kind:'income',id:'transfer',name:'Rent share',amount:600000,date:'2026-01-31',every:1,end:'2026-02-28',paid:[]};
+  const once={...transfer,id:'bonus',amount:20000,every:0,end:''};
+  data.items=[rent,transfer,once];
+  assert.ok(valid(JSON.parse(JSON.stringify(data))));
+  const jan=summary(data,'2026-01');
+  assert.equal(jan.income,5620000);
+  assert.equal(jan.otherIncome,620000);
+  assert.equal(jan.left,4420000);
+  assert.deepEqual(jan.bills,[rent]);
+  assert.equal(jan.spent,0);
+  assert.deepEqual(jan.groups,[{name:'House rent',amount:1200000}]);
+  rent.paid=['2026-01'];
+  assert.equal(summary(data,'2026-01').left,jan.left);
+  assert.equal(summary(data,'2026-02').left,4400000);
+  assert.equal(summary(data,'2026-03').left,3800000);
+  assert.ok(!valid({...data,items:[{...transfer,kind:'unknown'}]}));
+  assert.ok(!valid({...data,items:[{...rent,kind:'income'}]}));
+});
+
+test('Old housing records and new income without salary work together',()=>{
+  const data={version:1,salaries:{},items:[{...bill,category:'Housing'}]};
+  assert.ok(valid(data));
+  assert.equal(summary(data,'2026-10').left,-10000);
+  data.items.push({id:'a',kind:'income',name:'Share',date:'2026-10-01',amount:10000,every:0,end:'',paid:[]});
+  assert.equal(summary(data,'2026-10').left,0);
+  assert.equal(summary(data,'2026-11').left,-10000);
+});

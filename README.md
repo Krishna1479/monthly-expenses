@@ -7,11 +7,13 @@ A personal salary and expense tracker for GitHub Pages. It runs in the browser w
 ## Start tracking
 
 1. Select **Set up budget** and enter your monthly take-home salary and starting month. Saving replaces the sample data.
-2. Go to **Recurring → Add bill** for rent, EMIs, subscriptions, mobile recharges and insurance. Enter the full cost and the first due date. Choose the interval in months. For a loan, set an end date that includes the last payment.
-3. Use **Add expense** for purchases. Select an entry to edit or delete it. Use the month arrows or select the month name to browse your history.
-4. Select a bill in **Recurring** to mark it paid. The balance already includes it, so you do not need to add a second expense.
+2. Choose **Income → Add income** for other sources such as a rent contribution. Enter the amount and choose a single payment or a schedule. Scheduled income counts toward each applicable month, even before the payment date.
+3. Select **Add expense → House rent** to enter the full rent. It defaults to monthly. If someone contributes, record their share under Income and keep the full rent here. If you already entered rent as a recurring Housing bill, edit its category instead of adding another bill.
+4. Go to **Recurring → Add bill** for EMIs, subscriptions, mobile recharges and insurance. Enter the full cost and the first due date. Choose the interval in months. For a loan, set an end date that includes the last payment.
+5. Use **Add expense** for purchases. Select an entry to edit or delete it. Use the month arrows or select the month name to browse your history.
+6. Select a bill in **Recurring** to mark it paid. The balance already includes it, so you do not need to add a second expense.
 
-**Left to spend** equals the month's salary minus one-time expenses and every bill due that month, paid or unpaid. There is no carryover. For example, a ₹900 recharge every three months beginning in January counts as ₹900 in January and April, and ₹0 in February and March. A due date on the 31st moves to the last day of shorter months.
+**Left to spend** equals the month's salary plus other income, minus one-time expenses and every bill due that month, paid or unpaid. There is no carryover. For example, a ₹900 recharge every three months beginning in January counts as ₹900 in January and April, and ₹0 in February and March. A due date on the 31st moves to the last day of shorter months.
 
 **Salary** changes take effect in the chosen month and continue until the next change. Editing a recurring schedule affects all its occurrences. To change an amount without revising history, end the old schedule and add a new one.
 

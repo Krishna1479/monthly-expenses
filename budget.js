@@ -2,7 +2,8 @@
 // Money is stored as integer paise. Dates are local calendar strings, never UTC instants.
 const Budget = (() => {
   const categories = {
-    Housing: ['house', '#128d7d'],
+    'House rent': ['house', '#128d7d'],
+    Housing: ['house', '#4296b0'],
     'EMIs & loans': ['landmark', '#6488e9'],
     'Food & dining': ['utensils', '#f5a34a'],
     Shopping: ['shopping-bag', '#a385e9'],
@@ -52,7 +53,13 @@ const Budget = (() => {
   function summary(data, m) {
     const effective = Object.keys(data.salaries).filter(k => k <= m).sort().at(-1);
     const salary = data.salaries[effective] ?? 0;
-    const entries = data.items.filter(item => due(item,m));
+    const scheduled = data.items.filter(item => due(item,m));
+    const sources = scheduled.filter(x=>x.kind==='income')
+      .sort((a,b)=>due(b,m).localeCompare(due(a,m)));
+    const otherIncome = sum(sources);
+    const income = salary + otherIncome;
+    // Entries from the original tracker have no kind and are all expenses.
+    const entries = scheduled.filter(x=>x.kind!=='income');
     const bills = entries.filter(x => x.every).sort((a,b) => due(a,m).localeCompare(due(b,m)));
     const daily = entries.filter(x => !x.every).reverse().sort((a,b) => b.date.localeCompare(a.date));
     const total = sum(entries);
@@ -63,7 +70,8 @@ const Budget = (() => {
       const top = groups.filter(g => g.name !== 'Other').slice(0,5);
       groups.splice(0,groups.length,...top,{name:'Other', amount:total-sum(top)});
     }
-    return {salary, effective, total, left:salary-total, daily, bills, groups, fixed:sum(bills), spent:sum(daily)};
+    return {salary, effective, sources, otherIncome, income, total, left:income-total,
+      daily, bills, groups, fixed:sum(bills), spent:sum(daily)};
   }
   function sample(today) {
     const m = today.slice(0,7);
@@ -75,7 +83,7 @@ const Budget = (() => {
       data.items.push({id:'demo'+data.items.length, name, amount:rupees*100, category,
         date:dayIn(start,day), every, end:'', paid});
     }
-    add('House rent',15000,'Housing',2,1);
+    add('House rent',15000,'House rent',2,1);
     add('Car EMI',10500,'EMIs & loans',5,1);
     add('Netflix',649,'Subscriptions',12,1);
     add('Mobile recharge',899,'Recharges',18,3);
@@ -104,7 +112,9 @@ const Budget = (() => {
         if (!x || typeof x.id !== 'string' || !/^[\w-]{1,64}$/.test(x.id) || ids.has(x.id)) return false;
         ids.add(x.id);
         return typeof x.name === 'string' && x.name.trim() && x.name.length<=80
-          && amountOK(x.amount) && x.amount>0 && typeof x.category==='string' && Object.hasOwn(categories,x.category)
+          && amountOK(x.amount) && x.amount>0
+          && (x.kind==='income' ? x.category===undefined && x.paid?.length===0
+            : x.kind===undefined && typeof x.category==='string' && Object.hasOwn(categories,x.category))
           && dateOK(x.date) && (!x.end ? x.end==='' : dateOK(x.end) && x.end>=x.date)
           && Number.isInteger(x.every) && x.every>=0 && x.every<=120
           && Array.isArray(x.paid) && x.paid.every(monthOK);
