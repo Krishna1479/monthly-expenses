@@ -2,6 +2,16 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {shift,valid,empty,summary,due,next,sample} = require('./budget');
+
+test('Balance warning uses the exact remainder and all income before rounding',()=>{
+  const {balanceStatus}=require('./budget');
+  assert.equal(balanceStatus(-1,10000),'over');
+  assert.equal(balanceStatus(-1,0),'over');
+  assert.equal(balanceStatus(0,0),'normal');
+  assert.equal(balanceStatus(0,10000),'low');
+  assert.equal(balanceStatus(1000,10000),'low');
+  assert.equal(balanceStatus(1001,10000),'normal');
+});
 const bill = {name:'Loan',category:'EMIs & loans',date:'2024-01-31',amount:10000,every:1,id:'loan',paid:[],end:''};
 
 test('Month ends, leap years and inclusive schedule end',()=>{

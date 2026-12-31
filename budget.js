@@ -10,7 +10,7 @@ const Budget = (() => {
     'Food & dining': ['utensils', '#f5a34a'],
     Shopping: ['shopping-bag', '#a385e9'],
     Transport: ['car', '#f37d79'],
-    Utilities: ['lightbulb', '#3eabc6'],
+    Utilities: ['lightbulb', '#d83848'],
     Subscriptions: ['tv', '#e46891'],
     Recharges: ['smartphone', '#4e9f93'],
     Insurance: ['shield-check', '#6276b9'],
@@ -353,6 +353,11 @@ const Budget = (() => {
     }
     return charges.reverse().sort((a,b)=>b.date.localeCompare(a.date));
   }
+  function balanceStatus(left,income) {
+    if(left<0) return 'over';
+    if(income>0 && left<=income/10) return 'low';
+    return 'normal';
+  }
   function summary(data, m) {
     const effective = Object.keys(data.salaries).filter(k => k <= m).sort().at(-1);
     const salary = data.salaries[effective] ?? 0;
@@ -499,7 +504,7 @@ const Budget = (() => {
   }
   return {categories,iso,local,shift,dayIn,sum,empty,due,next,adjacent,paymentDate,setPayment,removeInstallment,termEnd,installmentNumber,summary,sample,valid,monthOK,
     chittiBill,chittiStats,billSchedules,compareChitti,monthlyPayments,
-    loanTypes,loanState,nextYear,yearlyInterest,loanCash,loanBill,forInstallment,calculateEMI,
+    balanceStatus,loanTypes,loanState,nextYear,yearlyInterest,loanCash,loanBill,forInstallment,calculateEMI,
     fixedLoan,annualLoan,yearlySuggestions,personBalance};
 })();
 if (typeof module !== 'undefined') module.exports = Budget;

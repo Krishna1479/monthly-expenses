@@ -86,20 +86,23 @@ function monthPicker() {
 }
 
 function balance(s) {
-  const ratio = s.income ? Math.max(0,s.left/s.income)*100 : 0;
+  const status = Budget.balanceStatus(s.left,s.income);
+  const label = status==='over'?'Over budget':status==='low'?(s.left?'Low balance':'Budget used up'):'Left to spend';
+  const ratio = s.income ? s.left/s.income*100 : 0;
+  const percent = ratio && Math.abs(ratio)<1?'&lt;1':Math.round(Math.abs(ratio));
   const stats = [
     ['arrow-down-left','Salary',s.salary,'salary'],
     ['banknote','Other income',s.otherIncome,'income'],
     ['repeat-2','Recurring bills',s.fixed,'recurring'],
     ['receipt-text','Daily expenses',s.spent,'expenses']
   ];
-  return `<section class="hero">
-    <div class="eyebrow">${s.left<0?'Over budget':'Left to spend'}
+  return `<section class="hero ${status}">
+    <div class="eyebrow">${label}
       ${square('mask',masked?'eye-off':'eye',masked?'Show amounts':'Hide amounts')}</div>
-    <div class="amount ${money(s.left).length>9?'long':''}">${money(Math.abs(s.left))}</div>
+    <div class="amount ${money(s.left).length>9?'long':''}">${money(s.left)}</div>
     ${!s.income ? action('salary','Set monthly salary '+icon('arrow-right',15),'salaryLink') :
-      `<span class="pill ${s.left<0?'red':''}">${Math.round(Math.abs(s.left/s.income)*100)}% ${s.left<0?'over income':'remaining'}</span>`}
-    <div class="bar"><div style="width:${ratio}%"></div></div>
+      `<span class="pill">${percent}% ${status==='over'?'over income':'remaining'}</span>`}
+    <div class="bar"><div style="width:${Math.max(0,ratio)}%"></div></div>
     <div class="stats ${stats.some(([, , value])=>money(value).length>9)?'long':''}">${stats.map(([i,title,value,a])=>
       action(a,`<span>${icon(i,16)}${title} ${a==='salary'?icon('pencil',13):''}</span><strong>${money(value)}</strong>`,'stat')).join('')}
     </div></section>`;
@@ -211,7 +214,7 @@ function list(s) {
     ${action('all','All schedules',allBills?'selected':'')}</div>` :
     `<div class="filters"><label class="search">${icon('search')}<input id="search" placeholder="Search expenses" aria-label="Search expenses" value="${escapeHTML(query)}"></label>
     <select id="filter" aria-label="Filter categories">${options({'':'All categories',...categoryNames},filter)}</select></div>`;
-  return `<section class="list full"><div class="sectionHead"><h2>${bills && allBills?'Next installments':(bills?'Bills due':'Total expenses')+' · '+money(bills?s.scheduledTotal:s.total)}</h2>
+  return `<section class="list full"><div class="sectionHead"><h2>${bills && allBills?'Next installments':(bills?'Bills due':'Total expenses')+' · <span class="outflow">'+money(bills?s.scheduledTotal:s.total)+'</span>'}</h2>
     ${tools}</div>
     ${bills?'<p>Choose a bill to record a payment. Unpaid bills reserve money in their due month. Paid bills count in the month you paid them.</p>':''}
     <div id="rows">${listRows(s)}</div></section>`;

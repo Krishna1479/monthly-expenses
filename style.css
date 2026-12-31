@@ -44,7 +44,13 @@ section{background:white;border-radius:19px;border:1px solid #e4e9ee;box-shadow:
 .eyebrow .square:hover{color:white;background:#ffffff24}
 .amount{font-size:clamp(43px,4vw,56px);line-height:1.2;letter-spacing:-2px;font-weight:700;margin:6px 0 12px;overflow-wrap:anywhere}
 .pill,.salaryLink,.status{align-self:flex-start;display:inline-flex;align-items:center;border-radius:20px;background:#1e574f;color:#9df0cd;font-size:12.5px;font-weight:600;padding:5px 11px}
-.pill.red{color:#ffddd7;background:#82463d}
+.hero{--debit:#ff9090}
+.hero.over .amount{color:var(--debit)}
+.hero.over .pill{color:#ffe6e6;background:#8c3039}
+.hero.over .bar{background:#ff82824d}
+.hero.low .amount{color:#ffb35c}
+.hero.low .pill{color:#ffe4bd;background:#7a4018}
+.hero.low .bar div{background:#ffb35c}
 .bar{height:7px;border-radius:6px;background:#ffffff30;margin:26px 0 25px;overflow:hidden}
 .bar div{height:100%;border-radius:inherit;background:#76e2b5}
 .stats{margin-top:auto;align-items:stretch}
@@ -54,11 +60,10 @@ section{background:white;border-radius:19px;border:1px solid #e4e9ee;box-shadow:
 .stat span,.stat strong{gap:7px;line-height:1.3}
 .stat span{color:#c9dcdd;font-size:13px;font-weight:500}
 .stat span svg{color:#7aebbc}
-.stat:nth-child(3) svg{color:#ffcb87}
-.stat:nth-child(4) svg{color:#bbafff}
+.stat:is([data-action=recurring],[data-action=expenses]) :is(svg,strong){color:var(--debit)}
 .stat strong{font-size:21px;letter-spacing:-.5px;margin-top:7px;font-weight:650;overflow-wrap:anywhere}
 .stat:first-child span svg:last-child{color:#acbfbe}
-.stat:hover strong{color:#93f3d5}
+.stat:hover strong{text-decoration:underline;text-underline-offset:4px}
 .breakdown{display:flex;flex-direction:column}
 .chart{justify-content:space-between;flex:1;gap:7%;margin-top:15px}
 .donut{position:relative;width:41%;flex-shrink:0}
@@ -325,6 +330,7 @@ details p,.history{margin-top:12px}
 .split,.installment>div{justify-content:space-between}
 .split{border-top:1px solid var(--line);padding-top:12px;margin-top:14px;color:var(--muted);font-size:13px;flex-wrap:wrap}
 .split b{color:var(--ink);margin-left:4px}
+.breakdown b,.row.expense b,.row.bill b,.outflow{color:#bf2536}
 .installment{background:#f4f8f8;padding:14px;border-radius:12px}
 .installment>div:first-child{font-size:15px;font-weight:700}
 .installment>div+div:has(button){border-top:1px solid #dfe8e7;padding-top:10px;margin-top:10px}
