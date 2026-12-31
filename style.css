@@ -348,3 +348,19 @@ form:has(#termFields:not([hidden])){gap:13px}
 @media(max-width:374px){
   #termFields:has(#customTerm:not([hidden])){grid-template-columns:100%}
 }
+.billActions{display:flex;gap:12px;align-items:stretch}
+.billActions .secondary{flex:1;padding-inline:8px}
+.billActions .danger{border:1px solid #f3d7d4;border-radius:10px;padding:0 16px}
+.billActions .danger:hover{background:#fff3f1}
+.deleteChoice{display:flex;align-items:flex-start;gap:11px;padding:15px;border:1px solid #dde3e7;border-radius:12px;cursor:pointer;font-size:14px}
+.deleteChoice:has(:checked){background:#f1faf8;border-color:var(--green)}
+.deleteChoice input{flex:none;width:18px;height:18px;margin:1px 0;accent-color:var(--green)}
+.deleteChoice small{display:block;font-size:13px;color:var(--muted);font-weight:450;margin-top:4px}
+.confirmDelete{background:#b5372e}
+.confirmDelete:hover{background:#912a22}
+#toast.visible:has(button){pointer-events:auto;display:flex;align-items:center;gap:14px;width:max-content;z-index:2}
+#toast button{color:#98f4d2;text-decoration:underline;text-underline-offset:3px;min-height:32px}
+@media(max-width:374px){
+  .billActions{gap:8px}
+  .billActions .confirmDelete,.billActions .danger{padding:0 10px;font-size:13px}
+}

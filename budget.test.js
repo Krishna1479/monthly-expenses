@@ -174,3 +174,39 @@ test('A fixed EMI term counts consecutive months including the first and then st
   assert.equal(termEnd('2027-01-05',2.5),null);
   assert.equal(termEnd('2199-12-31',2),null);
 });
+
+test('Removing one installment preserves neighboring payments, term and backup',()=>{
+  const {removeInstallment}=require('./budget');
+  const emi={...bill,date:'2026-11-30',termMonths:4,end:'2027-02-28',paid:[]};
+  const data={...empty(),items:[emi]};
+  setPayment(emi,'2026-12','2026-12-30');
+  removeInstallment(emi,'2026-11');
+  assert.equal(summary(data,'2026-11').total,0);
+  assert.equal(summary(data,'2026-12').paid,emi.amount);
+  assert.equal(next(emi,'2026-11-01'),'2027-01-30');
+  assert.equal(adjacent(emi,'2026-12',-1),null);
+  removeInstallment(emi,'2027-01');
+  assert.equal(adjacent(emi,'2026-12',1),'2027-02-28');
+  assert.equal(adjacent(emi,'2027-02',-1),'2026-12-30');
+  assert.equal(next(emi,'2026-11-01'),'2027-02-28');
+  assert.equal(summary(data,'2027-01').bills.length,0);
+  assert.equal(summary(data,'2027-03').total,0);
+  assert.ok(valid(JSON.parse(JSON.stringify(data))));
+  assert.throws(()=>setPayment(emi,'2026-11','2026-11-30'));
+  assert.ok(!valid({...data,items:[{...emi,excluded:['2026-12']}]}));
+  assert.ok(!valid({...data,items:[{...emi,excluded:['invalid']}]}));
+});
+
+test('Removing an early paid installment clears its payment without changing the other charge',()=>{
+  const {removeInstallment}=require('./budget');
+  const emi={...bill,paid:[]};
+  const data={...empty(),items:[emi]};
+  setPayment(emi,'2027-01','2026-12-30');
+  assert.equal(summary(data,'2026-12').total,2*emi.amount);
+  removeInstallment(emi,'2027-01');
+  assert.equal(summary(data,'2026-12').reserved,emi.amount);
+  assert.equal(summary(data,'2026-12').paid,0);
+  assert.equal(summary(data,'2027-01').total,0);
+  assert.deepEqual(emi.paidOn,{});
+  assert.ok(valid(data));
+});

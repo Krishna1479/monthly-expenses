@@ -41,21 +41,31 @@ const Budget = (() => {
     return due(item,m) && item.every ? (index(m)-index(item.date))/item.every+1 : null;
   }
   // Always use the original day. An EMI due on Jan 31 moves to Feb 28/29, then Mar 31.
-  function due(item, m) {
+  function scheduledDate(item, m) {
     const span = index(m) - index(item.date);
     if (span < 0 || (span && (!item.every || span % item.every))) return null;
     const date = dayIn(m, +item.date.slice(-2));
     return item.end && date > item.end ? null : date;
   }
+  function due(item,m) {
+    return item.excluded?.includes(m) ? null : scheduledDate(item,m);
+  }
+  // Delete by installment, even when payment was made in a different month.
+  // Keep the original schedule anchor and the last installment unchanged.
+  function removeInstallment(item,m) {
+    setPayment(item,m,null);
+    item.excluded ??= [];
+    item.excluded.push(m);
+  }
   function next(item, from) {
     if (!item.every) return null;
     const first = Math.max(0, Math.ceil((index(from)-index(item.date)) / item.every));
-    for (let i = first; i <= first + item.paid.length + 1; i++) {
+    for (let i = first; i <= first + item.paid.length + (item.excluded?.length || 0) + 1; i++) {
       const m = shift(item.date, i * item.every);
-      if (m.length !== 7) return null;
-      const date = due(item,m);
+      if (!monthOK(m)) return null;
+      const date = scheduledDate(item,m);
       if (!date) return null;
-      if (date >= from && !item.paid.includes(m)) return date;
+      if (date >= from && !item.paid.includes(m) && !item.excluded?.includes(m)) return date;
     }
     return null;
   }
@@ -78,7 +88,9 @@ const Budget = (() => {
     }
   }
   function adjacent(item,m,direction) {
-    const target=shift(m,item.every*direction);
+    if(!item.every || ![-1,1].includes(direction)) return null;
+    let target=shift(m,item.every*direction);
+    while(item.excluded?.includes(target)) target=shift(target,item.every*direction);
     return monthOK(target) ? due(item,target) : null;
   }
   // Each installment uses exactly one month's budget, even for early or
@@ -174,10 +186,12 @@ const Budget = (() => {
           && Number.isInteger(x.every) && x.every>=0 && x.every<=120
           && (x.termMonths===undefined || (x.every===1 && x.kind!=='income' && termEnd(x.date,x.termMonths)===x.end))
           && Array.isArray(x.paid) && x.paid.every(monthOK)
+          && (x.excluded===undefined || (Array.isArray(x.excluded) && x.every && x.kind!=='income'
+            && x.excluded.every(m=>monthOK(m) && !x.paid.includes(m) && scheduledDate(x,m))))
           && (x.paidOn===undefined || (x.paidOn && typeof x.paidOn==='object' && !Array.isArray(x.paidOn)
             && Object.entries(x.paidOn).every(([m,d])=>x.every && x.paid.includes(m) && due(x,m) && dateOK(d))));
       });
   }
-  return {categories,iso,local,shift,dayIn,sum,empty,due,next,adjacent,paymentDate,setPayment,termEnd,installmentNumber,summary,sample,valid,monthOK};
+  return {categories,iso,local,shift,dayIn,sum,empty,due,next,adjacent,paymentDate,setPayment,removeInstallment,termEnd,installmentNumber,summary,sample,valid,monthOK};
 })();
 if (typeof module !== 'undefined') module.exports = Budget;

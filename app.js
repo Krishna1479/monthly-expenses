@@ -41,15 +41,25 @@ const options = (choices, value) => Object.entries(choices).map(([k,v])=>`<optio
 const categoryNames = Object.fromEntries(Object.keys(categories).map(k=>[k,k]));
 const navItems = {overview:['layout-dashboard','Overview'],income:['banknote','Income'],expenses:['receipt-text','Expenses'],recurring:['repeat-2','Recurring']};
 
-function notify(message) {
+function notify(message,undo) {
   const el = $('#toast');
   el.textContent = message;
+  if(undo) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent='Undo';
+    button.onclick=undo;
+    el.append(button);
+  }
   el.classList.add('visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(()=>el.classList.remove('visible'),3500);
+  toastTimer = setTimeout(()=>{
+    el.classList.remove('visible');
+    el.replaceChildren();
+  },undo?10000:3500);
 }
 
-function save(updated, message, m=month) {
+function save(updated, message, m=month, undo) {
   if (!valid(updated)) { alert('Check the dates, amounts and names and try again.'); return; }
   try {
     if(blocked) throw Error();
@@ -64,7 +74,7 @@ function save(updated, message, m=month) {
   filter = query = '';
   dialog.close();
   render();
-  notify(message);
+  notify(message,undo);
 }
 const editable = () => demo ? empty() : structuredClone(data);
 
@@ -302,7 +312,7 @@ function entryForm(item=null, recurring=false, income=item?.kind==='income', ins
       <label id="firstPaid">Payment date<input name="firstPaidOn" type="date" required min="1900-01-01" max="2199-12-31"></label>`:''}
     <p id="explain">${income?'This amount counts toward your budget in each scheduled month.':'Enter the amount per payment. Shorter months use their last day if needed.'}${item?.every?' Editing affects the entire series. To keep past installments, set an end date and add a new entry.':''}</p>
     ${warning()}
-    <div class="formActions">${item && !demo?action('remove',icon('trash-2',17)+' Delete','danger',`data-id="${item.id}"`):''}
+    <div class="formActions">${item && !demo?action('remove',icon('trash-2',17)+(item.every?' Delete series':' Delete'),'danger',`data-id="${item.id}"`):''}
     ${submitBtn(item && !demo?'Save changes':'Save '+label)}</div>`, v=>{
       const updated = editable();
       const months = v.duration==='custom'?Number(v.months):Number(v.duration)||0;
@@ -317,6 +327,7 @@ function entryForm(item=null, recurring=false, income=item?.kind==='income', ins
         if(!record.end) return alert('Choose a duration that ends by December 2199.');
       }
       if (item && !demo) {
+        if(n && item.excluded) record.excluded=item.excluded.filter(m=>due(record,m));
         record.paid = n?item.paid.filter(m=>due(record,m)):[];
         const lost=item.paid.length-record.paid.length;
         if(lost && !confirm(`This change removes ${lost} recorded payment(s) outside the new schedule. Continue?`)) return;
@@ -357,8 +368,10 @@ function entryForm(item=null, recurring=false, income=item?.kind==='income', ins
       const last=Budget.termEnd(fields.date.value,count);
       const amount=Math.round(Number(fields.amount.value)*100);
       preview.hidden=false;
-      preview.innerHTML=last?`<b>${count} monthly payment${count===1?'':'s'}${amount>0?' of '+money(amount):''}</b>
-        <br>Last payment on ${fullDate(last)}${amount>0?' · Total '+money(amount*count):''}`:
+      const removed=last && item?.excluded?.filter(m=>m>=fields.date.value.slice(0,7) && m<=last.slice(0,7)).length || 0;
+      const payments=count-removed;
+      preview.innerHTML=last?`<b>${payments} monthly payment${payments===1?'':'s'}${amount>0?' of '+money(amount):''}</b>
+        <br>${removed?removed+' deleted · Term ends':'Last payment on'} ${fullDate(last)}${amount>0?' · Total '+money(amount*payments):''}`:
         'Enter the first due date and number of months. Payments are monthly.';
     } else if(!income && repeat && fields.cycle.value!=='1') {
       const spacing=Number(fields.cycle.value==='custom'?fields.interval.value:fields.cycle.value);
@@ -438,7 +451,10 @@ function showBill(item,date) {
     <button type="submit" class="primary" data-action="pay">${icon('check')} ${paid?'Save payment date':'Mark paid'}</button>
     ${paid?action('unpay','Mark unpaid','link'):''}`:'<p>No future unpaid bills. Select a past month in Recurring to see earlier payments.</p>'}
     <p class="scheduleDates">Starts ${fullDate(item.date)}${item.end?' · Ends '+fullDate(item.end):''}</p>
-    ${action('edit',demo?'Use this bill':'Edit schedule','secondary',attrs(date))}`,v=>{
+    <div class="billActions">
+      ${action('deleteBill',icon('trash-2',17)+' Delete','danger',attrs(date))}
+      ${action('edit',demo?'Use this bill':'Edit schedule','secondary',attrs(date))}
+    </div>`,v=>{
       if(date) record(v.applyTo || m,v.paidOn);
     });
   if(!date) return;
@@ -462,6 +478,44 @@ function showBill(item,date) {
   }
   input.oninput=updateHint;
   updateHint();
+}
+
+function deleteEntry(item,date) {
+  const before=data;
+  const updated=structuredClone(data);
+  if(date) Budget.removeInstallment(updated.items.find(x=>x.id===item.id),date.slice(0,7));
+  else updated.items=updated.items.filter(x=>x.id!==item.id);
+  const message=date?`Deleted ${shortDate(date)} installment`:item.every?'Schedule deleted':'Entry deleted';
+  if(demo) {
+    data=updated;
+    dialog.close();
+    render();
+    notify(message,()=>{data=before; render(); notify('Restored');});
+  } else {
+    save(updated,message,month,()=>save(before,'Restored'));
+  }
+}
+
+function confirmBillDeletion(item,date) {
+  const m=date?.slice(0,7);
+  const paid=m && item.paid.includes(m);
+  const paidDate=paid && item.paidOn?.[m];
+  modal('Delete bill?',`
+    <div class="billDetail">${badge(item)}<span class="label">${escapeHTML(item.name)}
+      <small>${escapeHTML(item.category)} · ${rhythm(item.every)}</small></span><b>${money(item.amount)}</b></div>
+    ${date?`<label class="deleteChoice"><input type="radio" name="scope" value="one" checked>
+      <span>Only ${fullDate(date)}<small>${paid?'Also removes the payment'+(paidDate?' from '+fullDate(paidDate):'')+'. ':''}All other installments stay unchanged.</small></span></label>`:''}
+    <label class="deleteChoice"><input type="radio" name="scope" value="all" ${date?'':'checked'}>
+      <span>Entire schedule<small>Removes every installment, including past payments and future bills.</small></span></label>
+    <div class="billActions">
+      ${action('bill','Cancel','secondary',`data-id="${item.id}" data-date="${date || ''}"`)}
+      <button type="submit" class="primary confirmDelete"></button>
+    </div>`,v=>deleteEntry(item,v.scope==='one'?date:null));
+  const form=dialog.querySelector('form');
+  form.onchange=()=>{
+    form.querySelector('.confirmDelete').textContent=form.elements.scope.value==='one'?'Delete installment':'Delete schedule';
+  };
+  form.onchange();
 }
 
 function settings() {
@@ -512,6 +566,7 @@ document.addEventListener('click',event=>{
     case 'newIncome': return entryForm(null,false,true);
     case 'edit': return entryForm(item,false,item.kind==='income',date);
     case 'bill': return showBill(item,date);
+    case 'deleteBill': return confirmBillDeletion(item,date);
     case 'salary': return salaryForm();
     case 'settings': return settings();
     case 'all': case 'thisMonth': location.hash=a==='all'?'schedules':'recurring'; return;
@@ -529,9 +584,7 @@ document.addEventListener('click',event=>{
     case 'today': month=current; dialog.close(); break;
     case 'remove': {
       if(!confirm(item.every?'Delete this entire schedule, including past entries?':item.kind==='income'?'Delete this income entry?':'Delete this expense?')) return;
-      const updated=editable();
-      updated.items=updated.items.filter(x=>x.id!==id);
-      return save(updated,'Deleted');
+      return deleteEntry(item);
     }
     case 'removeSalary': {
       if(!confirm('Remove the salary change for '+longMonth(date)+'?')) return;

@@ -13,6 +13,8 @@ A personal salary and expense tracker for GitHub Pages. It runs in the browser w
 5. Use **Add expense** for purchases. Select an entry to edit or delete it. Use the month arrows or select the month name to browse your history.
 6. Select a bill in **Recurring**. Use the previous and next dates to find the installment you paid. Check **Payment date** and choose **Mark paid**. Do not add a second expense for that bill. You can also mark the first installment paid when creating a schedule.
 
+To remove a mistaken bill, open **Bill details → Delete**. The date option removes only that installment and its payment record. Other due dates and the loan end date stay unchanged. **Entire schedule** deletes all past and future installments. For a one-time purchase, open it in **Expenses** and select **Delete**. Use **Undo** within 10 seconds before making another change.
+
 **Left to spend** equals the month's salary plus other income, minus one-time expenses, payments made in that month and unpaid bills due that month. The Paid and Reserved totals show these separately. An early or late payment moves that installment to its actual payment month, without moving the remaining schedule. Older paid records without an exact payment date use their due date until you edit them. There is no carryover. For example, a ₹900 recharge every three months beginning in January counts as ₹900 in January and April, and ₹0 in February and March. A due date on the 31st moves to the last day of shorter months.
 
 **Salary** changes take effect in the chosen month and continue until the next change. Editing a recurring schedule affects all its occurrences. To change an amount without revising history, end the old schedule and add a new one.
